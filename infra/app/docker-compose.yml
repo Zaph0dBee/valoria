@@ -1,0 +1,33 @@
+# App Valoria (Next.js) na VPS. Variaveis na aba Environment do Dokploy (modelo: ../app.env.exemplo).
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    networks:
+      - dokploy-network
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: dokploy-network
+      traefik.http.services.valoria-app.loadbalancer.server.port: "3000"
+      traefik.http.routers.valoria-app-web.rule: Host(`${APP_DOMAIN}`)
+      traefik.http.routers.valoria-app-web.entrypoints: web
+      traefik.http.routers.valoria-app-web.service: valoria-app
+      traefik.http.routers.valoria-app-web.middlewares: redirect-to-https@file
+      traefik.http.routers.valoria-app-websecure.rule: Host(`${APP_DOMAIN}`)
+      traefik.http.routers.valoria-app-websecure.entrypoints: websecure
+      traefik.http.routers.valoria-app-websecure.service: valoria-app
+      traefik.http.routers.valoria-app-websecure.tls.certresolver: letsencrypt
+networks:
+  dokploy-network:
+    external: true
