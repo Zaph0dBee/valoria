@@ -1,0 +1,31 @@
+# Infra do Valoria na VPS arvanolix
+
+Nenhum segredo neste arquivo.
+
+## Nomes (padrao `<cliente>-<sistema>`)
+| Item | Nome |
+|---|---|
+| Projeto no Dokploy | `valoria-financas` (servico compose `supabase`) |
+| API + Studio | `https://api-valoria.srv.arvanolix.tech` (Studio na raiz, com usuario e senha) |
+| App (futuro) | `https://app-valoria.srv.arvanolix.tech` |
+| Segredos (VPS) | `~/segredos/valoria-supabase.env` (modo 600) |
+| Supabase (Studio) | `Valoria Financas - Prod` |
+| Branch de deploy | `vps` |
+
+## O que e
+Supabase proprio (Postgres 17 + Auth, REST, Realtime, Storage, Meta, Studio, gateway) em
+`infra/supabase/docker-compose.yml`, gerado por `gerar-compose.py` a partir do repositorio oficial
+(commit `fa9594b2`). Molde do Legacy Essence, com diferencas: sem Edge Functions, sem imgproxy e sem pooler;
+nenhuma porta publicada; dados em volumes nomeados; so o gateway entra na `dokploy-network`.
+Cadastro por e-mail aberto, com confirmacao automatica ate existir SMTP.
+
+## Subir (Dokploy)
+1. Projeto `valoria-financas` > Create Service > Compose, fonte GitHub `Zaph0dBee/valoria`, branch `vps`,
+   Compose Path `./infra/supabase/docker-compose.yml`.
+2. Aba Environment: colar o conteudo de `~/segredos/valoria-supabase.env`
+   (PowerShell: `ssh arvanolix "cat ~/segredos/valoria-supabase.env" | Set-Clipboard`).
+3. Deploy. Depois, aplicar `supabase/migrations/*.sql` em ordem no banco (container `db`).
+
+## Fora desta etapa
+Dados de producao (hoje no Supabase nuvem), o app na VPS e a virada do dominio. O app em producao
+continua na Vercel + Supabase nuvem.
