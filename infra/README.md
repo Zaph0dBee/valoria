@@ -46,3 +46,12 @@ Projeto no Dokploy criado como `valoriafinancas-valoriafinancas-cpehcm` (nome ge
   `pg_restore --clean --if-exists -d postgres banco.dump` no container `db`.
 - **Pendente:** copia fora da VPS (os backups guardam os segredos, entao a copia deve ser criptografada) e monitor
   de falha no Uptime Kuma (URL em `~/segredos/valoria-kuma.url`).
+
+## App (Next.js)
+- `Dockerfile` na raiz + `infra/app/docker-compose.yml` (Traefik, dominio `app-valoria.srv.arvanolix.tech`, healthcheck).
+  `output: 'standalone'` esta no `next.config.mjs` **so na branch `vps`** (a `main`/Vercel nao usa).
+- `NEXT_PUBLIC_*` sao embutidas no build: mudou a URL ou a chave, precisa rebuildar.
+- Dokploy: no projeto `valoria-financas`, Create Service > Compose, fonte Git `Zaph0dBee/valoria`, branch `vps`,
+  Compose Path `./infra/app/docker-compose.yml`, Environment = `~/segredos/valoria-app.env`.
+- Testado em 2026-11-30 (build 1m11s): `/` 200, `/login` 200, `/dashboard` redireciona para o login,
+  chunks apontam so para `api-valoria...` (nenhuma referencia a nuvem antiga).
