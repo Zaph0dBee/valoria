@@ -23,7 +23,8 @@ container() { # container <servico>: exatamente um da pilha
 db="$(container db)"
 docker exec "$db" pg_dump -U supabase_admin -d postgres -Fc --no-owner >"$T/banco.dump"
 # confere que o dump e legivel e tem as tabelas do app
-docker exec -i "$db" pg_restore -l <"$T/banco.dump" | grep -q 'TABLE public financial_profiles'
+docker exec -i "$db" pg_restore -l <"$T/banco.dump" >"$T/lista.txt"
+grep -q 'TABLE public financial_profiles' "$T/lista.txt"
 docker exec "$(container storage)" tar -C /var/lib/storage -czf - . >"$T/arquivos.tar.gz"
 cp "$ENVF" "$T/segredos.env"
 
