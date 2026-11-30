@@ -20,7 +20,6 @@ export function SignupForm() {
     const fullName = (form.elements.namedItem('fullName') as HTMLInputElement).value;
     const email = (form.elements.namedItem('email') as HTMLInputElement).value;
     const password = (form.elements.namedItem('password') as HTMLInputElement).value;
-    const useTemplate = (form.elements.namedItem('template') as HTMLInputElement).checked;
 
     const supabase = createClient();
     const { data, error } = await supabase.auth.signUp({
@@ -28,7 +27,7 @@ export function SignupForm() {
       password,
       options: {
         data: { full_name: fullName },
-        emailRedirectTo: `${window.location.origin}/auth/callback?template=${useTemplate}`,
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
       },
     });
 
@@ -43,10 +42,7 @@ export function SignupForm() {
     }
 
     if (data.session) {
-      // E-mail confirmation desativada — logado direto
-      if (useTemplate) {
-        await supabase.rpc('seed_default_categories', { target_user: data.user!.id });
-      }
+      // E-mail confirmation desativada — logado direto. As categorias padrão o banco cria no cadastro.
       router.push('/dashboard');
       router.refresh();
     } else {
@@ -72,18 +68,6 @@ export function SignupForm() {
         <Label htmlFor="password">Senha (mínimo 8 caracteres)</Label>
         <Input id="password" name="password" type="password" autoComplete="new-password" minLength={8} required />
       </div>
-      <label className="flex items-start gap-2 text-sm pt-2 cursor-pointer">
-        <input
-          type="checkbox"
-          id="template"
-          name="template"
-          defaultChecked
-          className="mt-1 h-4 w-4 rounded border-input accent-primary"
-        />
-        <span className="text-muted-foreground">
-          Começar com o template financeiro completo (receitas, construção, 10 grupos de despesas e subcategorias da planilha). Você pode editar tudo depois.
-        </span>
-      </label>
       <Button type="submit" className="w-full" disabled={loading}>
         {loading ? 'Criando…' : 'Criar conta'}
       </Button>
