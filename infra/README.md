@@ -29,3 +29,9 @@ Cadastro por e-mail aberto, com confirmacao automatica ate existir SMTP.
 ## Fora desta etapa
 Dados de producao (hoje no Supabase nuvem), o app na VPS e a virada do dominio. O app em producao
 continua na Vercel + Supabase nuvem.
+
+## Verificado
+2026-11-30: pilha no ar (8 servicos saudaveis, HTTPS ok); 20 migrations aplicadas em banco vazio sem erro;
+10 tabelas, todas com RLS; as duas FKs de `transactions` para `financial_profiles` presentes; RPCs presentes;
+cadastro e login pela API ok, com perfil e 24 categorias criados pelo gatilho `handle_new_user` (usuario de teste apagado).
+Projeto no Dokploy criado como `valoriafinancas-valoriafinancas-cpehcm` (nome gerado pelo painel).
