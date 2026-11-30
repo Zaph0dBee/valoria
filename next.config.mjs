@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: 'standalone', // so na branch vps: imagem Docker enxuta (ver Dockerfile)
+  // Imagem Docker da VPS (Dockerfile define BUILD_STANDALONE=1). Na Vercel quebra o build, entao fica desligado.
+  ...(process.env.BUILD_STANDALONE === '1' ? { output: 'standalone' } : {}),
   poweredByHeader: false,
   experimental: {
     serverActions: {
