@@ -35,3 +35,14 @@ continua na Vercel + Supabase nuvem.
 10 tabelas, todas com RLS; as duas FKs de `transactions` para `financial_profiles` presentes; RPCs presentes;
 cadastro e login pela API ok, com perfil e 24 categorias criados pelo gatilho `handle_new_user` (usuario de teste apagado).
 Projeto no Dokploy criado como `valoriafinancas-valoriafinancas-cpehcm` (nome gerado pelo painel).
+
+## Backup
+- `infra/scripts/backup.sh` roda todo dia as 04:30 (crontab do `zaphod`); copia em `~/valoria/scripts/`.
+  Grava `~/valoria/backups/valoria-AAAAMMDD-HHMMSS.tar.gz` (modo 600) com `banco.dump` (pg_dump -Fc, inclui `auth`),
+  `arquivos.tar.gz` (storage) e `segredos.env`. Guarda 14 dias. Log em `~/valoria/backup.log`.
+- `testar-restauracao.sh` restaura o ultimo backup num Postgres temporario e mostra contagens
+  (2026-11-30: 1 usuario, 24 categorias, 1 perfil, iguais a origem).
+- Recuperar de verdade: extrair o `.tar.gz`, subir a pilha com o `segredos.env` do backup e
+  `pg_restore --clean --if-exists -d postgres banco.dump` no container `db`.
+- **Pendente:** copia fora da VPS (os backups guardam os segredos, entao a copia deve ser criptografada) e monitor
+  de falha no Uptime Kuma (URL em `~/segredos/valoria-kuma.url`).
