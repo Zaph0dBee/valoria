@@ -283,23 +283,29 @@ export async function updateTransaction(
     allowArchivedCounterpart: merged.counterpart_profile_id === existing.counterpart_profile_id,
   });
   if (relationError) return { error: relationError };
-  const linkError = await validateBillLink(
-    supabase,
-    user.id,
-    {
-      profile_id: merged.profile_id,
-      kind: merged.kind,
-      occurred_on: parsed.data.occurred_on ?? existing.occurred_on,
-      recurring_rule_id:
-        parsed.data.recurring_rule_id !== undefined ? parsed.data.recurring_rule_id : existing.recurring_rule_id,
-      recurring_occurrence_date:
-        parsed.data.recurring_occurrence_date !== undefined
-          ? parsed.data.recurring_occurrence_date
-          : existing.recurring_occurrence_date,
-    },
-    parsedId.data,
-  );
-  if (linkError) return { error: linkError };
+  const mergedLink: LinkInput = {
+    profile_id: merged.profile_id,
+    kind: merged.kind,
+    occurred_on: parsed.data.occurred_on ?? existing.occurred_on,
+    recurring_rule_id:
+      parsed.data.recurring_rule_id !== undefined ? parsed.data.recurring_rule_id : existing.recurring_rule_id,
+    recurring_occurrence_date:
+      parsed.data.recurring_occurrence_date !== undefined
+        ? parsed.data.recurring_occurrence_date
+        : existing.recurring_occurrence_date,
+  };
+  // Mesmas colunas que o gatilho do banco observa: se nenhuma mudou, o vínculo já existente não é
+  // revalidado (a conta pode ter sido pausada ou mudado de dia depois do pagamento).
+  const linkUnchanged =
+    mergedLink.profile_id === existing.profile_id &&
+    mergedLink.kind === existing.kind &&
+    mergedLink.occurred_on === existing.occurred_on &&
+    (mergedLink.recurring_rule_id ?? null) === existing.recurring_rule_id &&
+    (mergedLink.recurring_occurrence_date ?? null) === existing.recurring_occurrence_date;
+  if (!linkUnchanged) {
+    const linkError = await validateBillLink(supabase, user.id, mergedLink, parsedId.data);
+    if (linkError) return { error: linkError };
+  }
 
   const { error } = await supabase
     .from('transactions')
