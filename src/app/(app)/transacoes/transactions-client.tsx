@@ -24,6 +24,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/components/ui/toaster';
 import { createTransaction, deleteTransaction, updateTransaction } from '@/actions/transactions';
+import { suggestOne } from '@/actions/suggestions';
 import { formatDate, formatMoney, todayISO } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { ProfileKind, TransactionKind } from '@/types/database';
@@ -48,7 +49,28 @@ type Tx = {
   categories: { name: string; color: string } | null;
   reserves: { name: string } | null;
   financial_profiles: { name: string; color: string; kind: ProfileKind } | null;
+  recurring_rule_id: string | null;
+  recurring_occurrence_date: string | null;
+  recurring_transactions: { name: string } | null;
 };
+
+/** Conta prevista a pagar, vinda de /transacoes?new=1&bill=…&occ=…. */
+export type InitialBill = {
+  rule_id: string;
+  name: string;
+  occurrence_date: string;
+  amount: number;
+  kind: TransactionKind;
+  category_id: string | null;
+  subcategory_id: string | null;
+  profile_id: string;
+  paid_on: string;
+};
+
+type BillLink = { rule_id: string; occurrence_date: string; name: string };
+
+const billLabel = (link: BillLink) =>
+  `Pago como: ${link.name} de ${formatDate(link.occurrence_date, { month: 'long' })}`;
 
 type Cat = { id: string; profile_id: string; name: string; kind: TransactionKind; color: string };
 type ProfileOption = { id: string; kind: ProfileKind; name: string; color: string };
@@ -70,6 +92,7 @@ export function TransactionsClient({
   openNewOnMount,
   initialKind,
   initialReserveId,
+  initialBill,
   profiles,
   defaultProfileId,
   showProfileField,
@@ -83,6 +106,7 @@ export function TransactionsClient({
   openNewOnMount: boolean;
   initialKind?: TransactionKind;
   initialReserveId?: string;
+  initialBill?: InitialBill;
   profiles: ProfileOption[];
   defaultProfileId: string;
   /** Mostra o campo "Perfil" no formulário (só com 2+ perfis). */
@@ -108,11 +132,14 @@ export function TransactionsClient({
       : null;
   const [open, setOpen] = React.useState(openNewOnMount);
   const [editing, setEditing] = React.useState<Tx | null>(null);
+  // A conta da URL só vale para a primeira abertura; depois de fechar, "Novo lançamento" abre em branco.
+  const [bill, setBill] = React.useState<InitialBill | undefined>(initialBill);
   const router = useRouter();
   const { toast } = useToast();
 
   function openNew() {
     setEditing(null);
+    setBill(undefined);
     setOpen(true);
   }
 
@@ -120,11 +147,13 @@ export function TransactionsClient({
   // a página não reabra o formulário.
   function handleOpenChange(next: boolean) {
     setOpen(next);
+    if (!next) setBill(undefined);
     if (!next && openNewOnMount) router.replace('/transacoes', { scroll: false });
   }
 
   function openEdit(tx: Tx) {
     setEditing(tx);
+    setBill(undefined);
     setOpen(true);
   }
 
@@ -271,6 +300,7 @@ export function TransactionsClient({
         editing={editing}
         initialKind={initialKind}
         initialReserveId={initialReserveId}
+        initialBill={bill}
         profiles={profiles}
         defaultProfileId={defaultProfileId}
         showProfileField={showProfileField}
@@ -288,6 +318,7 @@ function TransactionDialog({
   editing,
   initialKind,
   initialReserveId,
+  initialBill,
   profiles,
   defaultProfileId,
   showProfileField,
@@ -300,6 +331,7 @@ function TransactionDialog({
   editing: Tx | null;
   initialKind?: TransactionKind;
   initialReserveId?: string;
+  initialBill?: InitialBill;
   profiles: ProfileOption[];
   defaultProfileId: string;
   showProfileField: boolean;
@@ -314,6 +346,14 @@ function TransactionDialog({
   const [profileId, setProfileId] = React.useState<string>(editing?.profile_id ?? defaultProfileId);
   const [counterpartId, setCounterpartId] = React.useState<string>(editing?.counterpart_profile_id ?? '');
   const [reason, setReason] = React.useState<TransferReason | ''>(editing?.transfer_reason ?? '');
+  const [link, setLink] = React.useState<BillLink | null>(null);
+  const [suggested, setSuggested] = React.useState(false);
+  const descRef = React.useRef<HTMLInputElement>(null);
+  // Valores atuais para a resposta atrasada da sugestão conferir se nada mudou.
+  const live = React.useRef({ kind, profileId, categoryId });
+  React.useEffect(() => {
+    live.current = { kind, profileId, categoryId };
+  });
   const selectedProfile = profiles.find((p) => p.id === profileId);
   const isCompany = selectedProfile?.kind === 'pj';
   const isTransfer = kind === 'transferencia';
@@ -336,24 +376,60 @@ function TransactionDialog({
 
   React.useEffect(() => {
     if (open) {
-      const nextKind = editing?.kind ?? initialKind ?? 'despesa';
+      const bill = editing ? undefined : initialBill;
+      const nextKind = editing?.kind ?? bill?.kind ?? initialKind ?? 'despesa';
       const suggestedReserve = !editing && nextKind === 'reserva' && reserves.some((r) => r.id === initialReserveId)
         ? initialReserveId ?? ''
         : '';
-      const nextProfile = editing?.profile_id ?? defaultProfileId;
+      const nextProfile = editing?.profile_id ?? bill?.profile_id ?? defaultProfileId;
       const nextProfileIsCompany = profiles.find((p) => p.id === nextProfile)?.kind === 'pj';
       setProfileId(nextProfile);
       setKind(nextProfileIsCompany && nextKind === 'reserva' ? 'despesa' : nextKind);
-      setCategoryId(editing?.category_id ?? '');
-      setSubcategoryId(editing?.subcategory_id ?? '');
+      setCategoryId(editing?.category_id ?? bill?.category_id ?? '');
+      setSubcategoryId(editing?.subcategory_id ?? bill?.subcategory_id ?? '');
+      setSuggested(false);
+      setLink(
+        editing
+          ? editing.recurring_rule_id && editing.recurring_occurrence_date
+            ? {
+                rule_id: editing.recurring_rule_id,
+                occurrence_date: editing.recurring_occurrence_date,
+                name: editing.recurring_transactions?.name ?? 'conta prevista',
+              }
+            : null
+          : bill
+            ? { rule_id: bill.rule_id, occurrence_date: bill.occurrence_date, name: bill.name }
+            : null,
+      );
       setReserveId(editing?.reserve_id ?? suggestedReserve);
       setCounterpartId(editing?.counterpart_profile_id ?? '');
       setReason(editing?.transfer_reason ?? '');
     }
-  }, [open, editing, initialKind, initialReserveId, reserves, defaultProfileId, profiles]);
+  }, [open, editing, initialKind, initialReserveId, initialBill, reserves, defaultProfileId, profiles]);
 
   const filteredCategories = categories.filter((c) => c.kind === kind && c.profile_id === profileId);
   const filteredSubs = subcategories.filter((s) => s.category_id === categoryId);
+
+  // Descrição preenchida e categoria vazia: sugere por regra ou histórico, sem trocar o que a pessoa escolheu.
+  async function suggestCategory() {
+    const description = descRef.current?.value.trim() ?? '';
+    if (!description || categoryId || isTransfer || !profileId) return;
+    const asked = { kind, profileId };
+    const res = await suggestOne({ profile_id: profileId, kind, description });
+    if (!('suggestion' in res) || !res.suggestion) return;
+    const now = live.current;
+    if (
+      now.kind !== asked.kind ||
+      now.profileId !== asked.profileId ||
+      now.categoryId ||
+      (descRef.current?.value.trim() ?? '') !== description
+    ) {
+      return;
+    }
+    setCategoryId(res.suggestion.category_id);
+    setSubcategoryId(res.suggestion.subcategory_id ?? '');
+    setSuggested(true);
+  }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -371,6 +447,8 @@ function TransactionDialog({
       transfer_reason: isTransfer ? reason || null : null,
       description: fd.get('description') as string,
       notes: (fd.get('notes') as string) || null,
+      recurring_rule_id: link?.rule_id ?? null,
+      recurring_occurrence_date: link?.occurrence_date ?? null,
     };
 
     const res = editing
@@ -416,6 +494,7 @@ function TransactionDialog({
                   setProfileId(value);
                   setCategoryId('');
                   setSubcategoryId('');
+                  setSuggested(false);
                   if (profiles.find((p) => p.id === value)?.kind === 'pj' && kind === 'reserva') {
                     setKind('despesa');
                     setReserveId('');
@@ -455,6 +534,7 @@ function TransactionDialog({
                     setKind(k);
                     setCategoryId('');
                     setSubcategoryId('');
+                    setSuggested(false);
                     if (k !== 'reserva') setReserveId('');
                     if (k !== 'transferencia') {
                       setCounterpartId('');
@@ -481,7 +561,7 @@ function TransactionDialog({
                 id="occurred_on"
                 name="occurred_on"
                 type="date"
-                defaultValue={editing?.occurred_on ?? todayISO()}
+                defaultValue={editing?.occurred_on ?? initialBill?.paid_on ?? todayISO()}
                 required
               />
             </div>
@@ -493,7 +573,7 @@ function TransactionDialog({
                 type="text"
                 inputMode="decimal"
                 placeholder="0,00"
-                defaultValue={formatMoneyInput(editing?.amount)}
+                defaultValue={formatMoneyInput(editing?.amount ?? initialBill?.amount)}
                 required
               />
             </div>
@@ -504,10 +584,20 @@ function TransactionDialog({
             <Input
               id="description"
               name="description"
-              defaultValue={editing?.description ?? ''}
+              ref={descRef}
+              defaultValue={editing?.description ?? initialBill?.name ?? ''}
               placeholder={kind === 'reserva' ? 'Ex.: Aporte mensal' : 'Ex.: Supermercado'}
+              onBlur={suggestCategory}
               required
             />
+            {link && (
+              <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span>{billLabel(link)}</span>
+                <button type="button" className="underline hover:text-foreground" onClick={() => setLink(null)}>
+                  desligar
+                </button>
+              </p>
+            )}
           </div>
 
           {isTransfer && (
@@ -579,12 +669,16 @@ function TransactionDialog({
           {!isTransfer && (
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Categoria</Label>
+              <Label>
+                Categoria
+                {suggested && <span className="ml-2 text-xs font-normal text-muted-foreground">sugerida</span>}
+              </Label>
               <Select
                 value={categoryId}
                 onValueChange={(value) => {
                   setCategoryId(value);
                   setSubcategoryId('');
+                  setSuggested(false);
                 }}
               >
                 <SelectTrigger aria-label="Categoria">

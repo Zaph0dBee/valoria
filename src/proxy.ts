@@ -9,6 +9,7 @@ export async function proxy(request: NextRequest) {
   const isProtectedRoute =
     pathname.startsWith('/dashboard') ||
     pathname.startsWith('/transacoes') ||
+    pathname.startsWith('/contas') ||
     pathname.startsWith('/categorias') ||
     pathname.startsWith('/metas') ||
     pathname.startsWith('/importar') ||

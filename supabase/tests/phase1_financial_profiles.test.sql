@@ -133,8 +133,8 @@ end $$;
 do $$ declare v_pj uuid; v_rule uuid; begin
   select id into v_pj from public.financial_profiles
     where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and kind = 'pj';
-  insert into public.recurring_transactions (user_id, profile_id, name, kind, amount, frequency, day_of_month, starts_on)
-    values ('aaaaaaaa-0000-0000-0000-000000000001', v_pj, 'Aluguel sala', 'despesa', 900, 'monthly', 5, '2026-01-01')
+  insert into public.recurring_transactions (user_id, profile_id, name, kind, amount, frequency, day_of_month, starts_on, auto_generate)
+    values ('aaaaaaaa-0000-0000-0000-000000000001', v_pj, 'Aluguel sala', 'despesa', 900, 'monthly', 5, '2026-01-01', true)
     returning id into v_rule;
   perform set_config('request.jwt.claims',
     json_build_object('sub', 'aaaaaaaa-0000-0000-0000-000000000001', 'role', 'authenticated')::text, true);

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import type { Database } from '@/types/database';
+import { validateBillLink, writeError } from '@/lib/bill-link';
 
 const IdSchema = z.string().uuid();
 const DateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida');
@@ -20,6 +21,9 @@ const TransactionSchema = z.object({
   notes: z.string().trim().max(500).optional().nullable(),
   counterpart_profile_id: IdSchema.nullable().optional(),
   transfer_reason: z.enum(['pro_labore', 'lucros', 'aporte_capital', 'outro']).nullable().optional(),
+  // Conta prevista paga por este lançamento (os dois juntos; os dois null desligam).
+  recurring_rule_id: IdSchema.nullable().optional(),
+  recurring_occurrence_date: DateSchema.nullable().optional(),
 });
 
 const TransactionUpdateSchema = TransactionSchema.partial().refine(
@@ -33,6 +37,11 @@ type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 type RelationInput = Pick<
   TransactionInput,
   'profile_id' | 'kind' | 'category_id' | 'subcategory_id' | 'reserve_id' | 'counterpart_profile_id' | 'transfer_reason'
+>;
+
+type LinkInput = Pick<
+  TransactionInput,
+  'profile_id' | 'kind' | 'occurred_on' | 'recurring_rule_id' | 'recurring_occurrence_date'
 >;
 
 async function validateRelations(
@@ -146,6 +155,8 @@ export async function createTransaction(input: TransactionInput) {
 
   const relationError = await validateRelations(supabase, user.id, parsed.data);
   if (relationError) return { error: relationError };
+  const linkError = await validateBillLink(supabase, user.id, parsed.data);
+  if (linkError) return { error: linkError };
 
   const payload: Database['public']['Tables']['transactions']['Insert'] = {
     ...parsed.data,
@@ -154,7 +165,7 @@ export async function createTransaction(input: TransactionInput) {
   };
 
   const { error } = await supabase.from('transactions').insert(payload);
-  if (error) return { error: error.message };
+  if (error) return { error: writeError(error) };
 
   revalidatePath('/dashboard');
   revalidatePath('/transacoes');
@@ -176,7 +187,7 @@ export async function updateTransaction(
 
   const { data: existing, error: existingError } = await supabase
     .from('transactions')
-    .select('profile_id, kind, category_id, subcategory_id, reserve_id, counterpart_profile_id, transfer_reason')
+    .select('profile_id, kind, occurred_on, category_id, subcategory_id, reserve_id, counterpart_profile_id, transfer_reason, recurring_rule_id, recurring_occurrence_date')
     .eq('id', parsedId.data)
     .eq('user_id', user.id)
     .maybeSingle();
@@ -210,6 +221,29 @@ export async function updateTransaction(
     allowArchivedCounterpart: merged.counterpart_profile_id === existing.counterpart_profile_id,
   });
   if (relationError) return { error: relationError };
+  const mergedLink: LinkInput = {
+    profile_id: merged.profile_id,
+    kind: merged.kind,
+    occurred_on: parsed.data.occurred_on ?? existing.occurred_on,
+    recurring_rule_id:
+      parsed.data.recurring_rule_id !== undefined ? parsed.data.recurring_rule_id : existing.recurring_rule_id,
+    recurring_occurrence_date:
+      parsed.data.recurring_occurrence_date !== undefined
+        ? parsed.data.recurring_occurrence_date
+        : existing.recurring_occurrence_date,
+  };
+  // Mesmas colunas que o gatilho do banco observa: se nenhuma mudou, o vínculo já existente não é
+  // revalidado (a conta pode ter sido pausada ou mudado de dia depois do pagamento).
+  const linkUnchanged =
+    mergedLink.profile_id === existing.profile_id &&
+    mergedLink.kind === existing.kind &&
+    mergedLink.occurred_on === existing.occurred_on &&
+    (mergedLink.recurring_rule_id ?? null) === existing.recurring_rule_id &&
+    (mergedLink.recurring_occurrence_date ?? null) === existing.recurring_occurrence_date;
+  if (!linkUnchanged) {
+    const linkError = await validateBillLink(supabase, user.id, mergedLink, parsedId.data);
+    if (linkError) return { error: linkError };
+  }
 
   const { error } = await supabase
     .from('transactions')
@@ -217,7 +251,7 @@ export async function updateTransaction(
     .eq('id', parsedId.data)
     .eq('user_id', user.id);
 
-  if (error) return { error: error.message };
+  if (error) return { error: writeError(error) };
   revalidatePath('/dashboard');
   revalidatePath('/transacoes');
   revalidatePath('/metas');

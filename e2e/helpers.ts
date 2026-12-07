@@ -35,3 +35,36 @@ export async function deleteTransactionsContaining(page: Page, text: string) {
 function escapeRegex(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+/** Apaga, pela interface, as regras automáticas cujo texto contém `text`. */
+export async function deleteRulesContaining(page: Page, text: string) {
+  acceptDialogs(page);
+  await page.goto('/categorias');
+  const buttons = page
+    .getByRole('listitem')
+    .filter({ hasText: new RegExp(escapeRegex(text), 'i') })
+    .getByRole('button', { name: 'Excluir regra' });
+  while ((await buttons.count()) > 0) {
+    const before = await buttons.count();
+    await buttons.first().click();
+    await expect(buttons).toHaveCount(before - 1);
+  }
+}
+
+/** Apaga, pela interface, as contas previstas cujo nome contém `text` (vencimento em novembro/2026). */
+export async function deleteBillsContaining(page: Page, text: string) {
+  acceptDialogs(page);
+  await page.goto('/contas?y=2026&m=11');
+  // A lista precisa estar pronta antes de contar (count() não espera).
+  await expect(page.getByRole('heading', { name: 'Contas fixas' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  const menus = page.getByRole('button', { name: new RegExp(`^Ações de .*${escapeRegex(text)}`) });
+  while ((await menus.count()) > 0) {
+    const before = await menus.count();
+    await menus.first().click();
+    await page.getByRole('menuitem', { name: 'Excluir' }).click();
+    // Com o menu aberto o resto da página fica oculto (aria-hidden) e a contagem daria 0 cedo demais.
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(menus).toHaveCount(before - 1);
+  }
+}

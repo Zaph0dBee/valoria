@@ -1,4 +1,5 @@
 import type { TransactionKind } from '@/types/database';
+import { normalizeText } from './description-key';
 
 export type DedupeRow = {
   occurred_on: string;
@@ -7,18 +8,9 @@ export type DedupeRow = {
   description: string;
 };
 
-function normalizeDescription(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 function keyOf(row: DedupeRow): string {
   const cents = Math.round(Number(row.amount) * 100);
-  return [row.occurred_on, row.kind, cents, normalizeDescription(row.description)].join('|');
+  return [row.occurred_on, row.kind, cents, normalizeText(row.description)].join('|');
 }
 
 /**
@@ -50,4 +42,13 @@ export function splitDuplicates<T extends DedupeRow>(
     }
   }
   return { fresh, duplicates };
+}
+
+/** Índices (na lista original) das linhas que NÃO duplicam lançamento existente. */
+export function freshIndexes(rows: DedupeRow[], existing: DedupeRow[]): Set<number> {
+  const { fresh } = splitDuplicates(
+    rows.map((r, index) => ({ ...r, index })),
+    existing,
+  );
+  return new Set(fresh.map((r) => r.index));
 }

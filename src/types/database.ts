@@ -234,6 +234,8 @@ export type Database = {
           reserve_id: string | null;
           counterpart_profile_id: string | null;
           transfer_reason: TransferReason | null;
+          recurring_rule_id: string | null;
+          recurring_occurrence_date: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -253,6 +255,8 @@ export type Database = {
           reserve_id?: string | null;
           counterpart_profile_id?: string | null;
           transfer_reason?: TransferReason | null;
+          recurring_rule_id?: string | null;
+          recurring_occurrence_date?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -272,6 +276,8 @@ export type Database = {
           reserve_id?: string | null;
           counterpart_profile_id?: string | null;
           transfer_reason?: TransferReason | null;
+          recurring_rule_id?: string | null;
+          recurring_occurrence_date?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -311,7 +317,125 @@ export type Database = {
             referencedRelation: 'financial_profiles';
             referencedColumns: ['id'];
           },
+          {
+            foreignKeyName: 'transactions_recurring_rule_id_fkey';
+            columns: ['recurring_rule_id'];
+            isOneToOne: false;
+            referencedRelation: 'recurring_transactions';
+            referencedColumns: ['id'];
+          },
         ];
+      };
+      category_rules: {
+        Row: {
+          id: string;
+          user_id: string;
+          profile_id: string;
+          pattern: string;
+          category_id: string;
+          subcategory_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          profile_id: string;
+          pattern: string;
+          category_id: string;
+          subcategory_id?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          profile_id?: string;
+          pattern?: string;
+          category_id?: string;
+          subcategory_id?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'category_rules_category_id_fkey';
+            columns: ['category_id'];
+            isOneToOne: false;
+            referencedRelation: 'categories';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'category_rules_subcategory_id_fkey';
+            columns: ['subcategory_id'];
+            isOneToOne: false;
+            referencedRelation: 'subcategories';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      recurring_transactions: {
+        Row: {
+          id: string;
+          user_id: string;
+          profile_id: string;
+          name: string;
+          kind: TransactionKind;
+          amount: number;
+          category_id: string | null;
+          subcategory_id: string | null;
+          reserve_id: string | null;
+          frequency: 'weekly' | 'biweekly' | 'monthly' | 'yearly';
+          day_of_month: number | null;
+          month_of_year: number | null;
+          starts_on: string;
+          ends_on: string | null;
+          auto_generate: boolean;
+          active: boolean;
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          profile_id?: string;
+          name: string;
+          kind: TransactionKind;
+          amount: number;
+          category_id?: string | null;
+          subcategory_id?: string | null;
+          reserve_id?: string | null;
+          frequency?: 'weekly' | 'biweekly' | 'monthly' | 'yearly';
+          day_of_month?: number | null;
+          month_of_year?: number | null;
+          starts_on?: string;
+          ends_on?: string | null;
+          auto_generate?: boolean;
+          active?: boolean;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          profile_id?: string;
+          name?: string;
+          kind?: TransactionKind;
+          amount?: number;
+          category_id?: string | null;
+          subcategory_id?: string | null;
+          reserve_id?: string | null;
+          frequency?: 'weekly' | 'biweekly' | 'monthly' | 'yearly';
+          day_of_month?: number | null;
+          month_of_year?: number | null;
+          starts_on?: string;
+          ends_on?: string | null;
+          auto_generate?: boolean;
+          active?: boolean;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
       };
       budgets: {
         Row: {
@@ -583,4 +707,6 @@ export type Budget = Database['public']['Tables']['budgets']['Row'];
 export type Reserve = Database['public']['Tables']['reserves']['Row'];
 export type MonthlyBalance = Database['public']['Tables']['monthly_balances']['Row'];
 export type Import = Database['public']['Tables']['imports']['Row'];
+export type CategoryRule = Database['public']['Tables']['category_rules']['Row'];
+export type PlannedBill = Database['public']['Tables']['recurring_transactions']['Row'];
 export type FinancialProfile = Database['public']['Tables']['financial_profiles']['Row'];

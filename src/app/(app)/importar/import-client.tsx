@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import { Upload, FileText, Check, X } from 'lucide-react';
+import { Upload, FileText, Check, X, ArrowUpDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -17,8 +17,11 @@ import { useToast } from '@/components/ui/toaster';
 import { parseCSV } from '@/lib/csv-parser';
 import { parseOFX } from '@/lib/ofx-parser';
 import { decodeStatementText } from '@/lib/decode-text';
-import { importTransactions, type ParsedRow } from '@/actions/imports';
-import { formatDate, formatMoney } from '@/lib/format';
+import { importTransactions } from '@/actions/imports';
+import { suggestImport } from '@/actions/suggestions';
+import { createCategoryRule } from '@/actions/category-rules';
+import { applySuggestions, applyToSame, invertSigns, type ReviewRow } from '@/lib/import-review';
+import { formatDate, formatMoney, lancamentos } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { ProfileKind, TransactionKind } from '@/types/database';
 import { profileLabel } from '@/lib/profile-selection';
@@ -27,17 +30,20 @@ import type { TransferReason } from '@/types/database';
 
 type Cat = { id: string; profile_id: string; name: string; kind: TransactionKind; color: string };
 type ProfileOption = { id: string; kind: ProfileKind; name: string; color: string };
+type Sub = { id: string; category_id: string; name: string };
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_IMPORT_ROWS = 2000;
 
 export function ImportClient({
   categories,
+  subcategories,
   profiles,
   defaultProfileId,
   showProfileField,
 }: {
   categories: Cat[];
+  subcategories: Sub[];
   profiles: ProfileOption[];
   /** Vazio no Consolidado: a pessoa precisa escolher. */
   defaultProfileId: string;
@@ -51,9 +57,36 @@ export function ImportClient({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [filename, setFilename] = React.useState<string>('');
   const [source, setSource] = React.useState<'csv' | 'ofx'>('csv');
-  const [rows, setRows] = React.useState<ParsedRow[]>([]);
+  const [rows, setRows] = React.useState<ReviewRow[]>([]);
+  const [suggesting, setSuggesting] = React.useState(false);
+  const suggestToken = React.useRef(0);
   const [errors, setErrors] = React.useState<string[]>([]);
   const [loading, setLoading] = React.useState(false);
+
+  /** Busca categoria sugerida e contas previstas; respostas atrasadas (linhas mudaram) são descartadas. */
+  async function runSuggestions(forProfile: string, list: ReviewRow[]) {
+    if (!forProfile || list.length === 0) return;
+    const token = ++suggestToken.current;
+    setSuggesting(true);
+    try {
+      const res = await suggestImport({
+        profile_id: forProfile,
+        rows: list.map(({ occurred_on, amount, kind, description }) => ({ occurred_on, amount, kind, description })),
+      });
+      if (token !== suggestToken.current) return;
+      if ('error' in res) {
+        toast({ variant: 'destructive', title: 'Não foi possível sugerir categorias', description: res.error });
+        return;
+      }
+      setRows((prev) => (prev.length === list.length ? applySuggestions(prev, res.suggestions, list) : prev));
+    } catch {
+      if (token === suggestToken.current) {
+        toast({ variant: 'destructive', title: 'Não foi possível sugerir categorias' });
+      }
+    } finally {
+      if (token === suggestToken.current) setSuggesting(false);
+    }
+  }
 
   async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -76,16 +109,49 @@ export function ImportClient({
       return;
     }
     // Guarda o sinal original: define origem/destino se a linha virar transferência.
-    setRows(parsed.rows.map((r) => ({ ...r, direction: r.kind === 'receita' ? 'in' : 'out' })));
+    const initial: ReviewRow[] = parsed.rows.map((r) => ({ ...r, direction: r.kind === 'receita' ? 'in' : 'out' }));
+    setRows(initial);
     setErrors(parsed.errors);
 
     if (parsed.rows.length > 0) {
-      toast({ title: `${parsed.rows.length} lançamentos reconhecidos` });
+      toast({ title: `${lancamentos(parsed.rows.length)} reconhecido${parsed.rows.length === 1 ? '' : 's'}` });
+      void runSuggestions(profileId, initial);
     }
   }
 
   function updateCategory(index: number, category_id: string | null) {
-    setRows((prev) => prev.map((r, i) => (i === index ? { ...r, category_id } : r)));
+    setRows((prev) => applyToSame(prev, index, category_id));
+  }
+
+  function updateSubcategory(index: number, subcategory_id: string | null) {
+    setRows((prev) => applyToSame(prev, index, prev[index].category_id ?? null, subcategory_id));
+  }
+
+  function updateRow(index: number, patch: Partial<ReviewRow>) {
+    setRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  }
+
+  async function saveRule(index: number) {
+    const r = rows[index];
+    if (!r.category_id || !r.ruleText) return;
+    const res = await createCategoryRule({
+      profile_id: profileId,
+      text: r.ruleText,
+      category_id: r.category_id,
+      subcategory_id: r.subcategory_id ?? null,
+    });
+    if ('error' in res) {
+      toast({ variant: 'destructive', title: 'Erro ao criar regra', description: res.error });
+      return;
+    }
+    toast({ title: 'Regra criada', description: `"${res.pattern}" vai usar essa categoria nos próximos arquivos.` });
+    updateRow(index, { ruleText: undefined });
+  }
+
+  function handleInvert() {
+    const next = invertSigns(rows);
+    setRows(next);
+    void runSuggestions(profileId, next);
   }
 
   function updateKind(index: number, kind: TransactionKind) {
@@ -96,6 +162,14 @@ export function ImportClient({
               ...r,
               kind,
               category_id: null,
+              subcategory_id: null,
+              touched: false,
+              origem: null,
+              ruleText: undefined,
+              recurring_rule_id: null,
+              recurring_occurrence_date: null,
+              conta: null,
+              contaDismissed: false,
               transfer_profile_id: kind === 'transferencia' ? r.transfer_profile_id ?? null : null,
               transfer_reason: kind === 'transferencia' ? r.transfer_reason ?? null : null,
             }
@@ -111,7 +185,12 @@ export function ImportClient({
   const otherProfiles = profiles.filter((p) => p.id !== profileId);
 
   function removeRow(index: number) {
-    setRows((prev) => prev.filter((_, i) => i !== index));
+    const inFlight = suggesting;
+    suggestToken.current++; // índices mudam: descarta sugestão em andamento
+    setSuggesting(false);
+    const next = rows.filter((_, i) => i !== index);
+    setRows(next);
+    if (inFlight) void runSuggestions(profileId, next); // só refaz se havia pedido em andamento; as sugestões já aplicadas continuam valendo
   }
 
   async function handleSave() {
@@ -135,7 +214,7 @@ export function ImportClient({
       });
     } else {
       toast({
-        title: `${res.count} lançamentos importados`,
+        title: `${lancamentos(res.count ?? 0)} importado${res.count === 1 ? '' : 's'}`,
         description: skipped > 0 ? `${skipped} já existiam e foram ignorados.` : undefined,
       });
     }
@@ -193,7 +272,7 @@ export function ImportClient({
                 <div>
                   <p className="font-medium">{filename}</p>
                   <p className="text-xs text-muted-foreground">
-                    {source.toUpperCase()} · {rows.length} lançamentos reconhecidos
+                    {source.toUpperCase()} · {lancamentos(rows.length)} reconhecido{rows.length === 1 ? '' : 's'}
                   </p>
                 </div>
               </div>
@@ -204,13 +283,21 @@ export function ImportClient({
                     onValueChange={(value) => {
                       setProfileId(value);
                       const toCompany = profiles.find((p) => p.id === value)?.kind === 'pj';
-                      setRows((prev) =>
-                        prev.map((r) => ({
-                          ...r,
-                          category_id: null,
-                          kind: toCompany && r.kind === 'reserva' ? 'despesa' : r.kind,
-                        })),
-                      );
+                      const next: ReviewRow[] = rows.map((r) => ({
+                        ...r,
+                        category_id: null,
+                        subcategory_id: null,
+                        touched: false,
+                        origem: null,
+                        ruleText: undefined,
+                        recurring_rule_id: null,
+                        recurring_occurrence_date: null,
+                        conta: null,
+                        contaDismissed: false,
+                        kind: toCompany && r.kind === 'reserva' ? 'despesa' : r.kind,
+                      }));
+                      setRows(next);
+                      void runSuggestions(value, next);
                     }}
                   >
                     <SelectTrigger aria-label="De quem é este extrato?" className="h-9 w-48 text-sm">
@@ -239,6 +326,13 @@ export function ImportClient({
             </div>
           </Card>
 
+          <div className="flex justify-end">
+            <Button variant="outline" size="sm" onClick={handleInvert} disabled={suggesting}>
+              <ArrowUpDown className="h-4 w-4" />
+              Inverter sinais
+            </Button>
+          </div>
+
           <div className="border rounded-lg overflow-hidden">
             <Table>
               <TableHeader>
@@ -257,7 +351,25 @@ export function ImportClient({
                     <TableCell className="num text-xs text-muted-foreground">
                       {formatDate(r.occurred_on, { day: '2-digit', month: '2-digit' })}
                     </TableCell>
-                    <TableCell className="text-sm">{r.description}</TableCell>
+                    <TableCell className="text-sm">
+                      {r.description}
+                      {r.conta && (
+                        <label className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <input
+                            type="checkbox"
+                            checked={!!r.recurring_rule_id}
+                            onChange={(e) =>
+                              updateRow(i, {
+                                recurring_rule_id: e.target.checked ? r.conta!.rule_id : null,
+                                recurring_occurrence_date: e.target.checked ? r.conta!.occurrence_date : null,
+                                contaDismissed: !e.target.checked,
+                              })
+                            }
+                          />
+                          Conta: {r.conta.name} ({formatDate(r.conta.occurrence_date, { day: '2-digit', month: '2-digit' })})
+                        </label>
+                      )}
+                    </TableCell>
                     <TableCell>
                       <Select value={r.kind} onValueChange={(v) => updateKind(i, v as TransactionKind)}>
                         <SelectTrigger className="h-8 text-xs" aria-label={`Tipo: ${r.description}`}>
@@ -308,6 +420,7 @@ export function ImportClient({
                           </Select>
                         </div>
                       ) : (
+                      <div className="flex flex-col gap-1">
                       <Select
                         value={r.category_id ?? ''}
                         onValueChange={(v) => updateCategory(i, v || null)}
@@ -325,6 +438,51 @@ export function ImportClient({
                             ))}
                         </SelectContent>
                       </Select>
+                      {(() => {
+                        const subs = subcategories.filter((s) => s.category_id === r.category_id);
+                        if (!r.category_id || subs.length === 0) return null;
+                        return (
+                          <Select
+                            value={r.subcategory_id ?? 'none'}
+                            onValueChange={(v) => updateSubcategory(i, v === 'none' ? null : v)}
+                          >
+                            <SelectTrigger className="h-7 text-xs" aria-label={`Subcategoria: ${r.description}`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">Sem subcategoria</SelectItem>
+                              {subs.map((s) => (
+                                <SelectItem key={s.id} value={s.id}>
+                                  {s.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        );
+                      })()}
+                      {r.origem && !r.touched && (
+                        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          {r.origem === 'regra' ? 'regra' : 'histórico'}
+                        </span>
+                      )}
+                      {r.touched && r.category_id && r.ruleText !== undefined && (
+                        <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                          <span>
+                            Sempre usar {profileCategories.find((c) => c.id === r.category_id)?.name}
+                            {r.subcategory_id && ` › ${subcategories.find((s) => s.id === r.subcategory_id)?.name ?? ''}`} para descrições com
+                          </span>
+                          <input
+                            value={r.ruleText}
+                            onChange={(e) => updateRow(i, { ruleText: e.target.value })}
+                            aria-label={`Trecho da regra: ${r.description}`}
+                            className="h-6 w-32 rounded border bg-background px-1"
+                          />
+                          <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => saveRule(i)}>
+                            Criar regra
+                          </Button>
+                        </div>
+                      )}
+                      </div>
                       )}
                     </TableCell>
                     <TableCell

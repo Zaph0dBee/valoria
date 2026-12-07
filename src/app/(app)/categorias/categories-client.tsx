@@ -30,6 +30,7 @@ import {
   updateCategory,
   updateSubcategory,
 } from '@/actions/categories';
+import { deleteCategoryRule } from '@/actions/category-rules';
 import type { CategoryGroup, CategoryKind } from '@/types/database';
 import { formatMoneyCompact } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -118,12 +119,14 @@ export function CategoriesClient({
   categories,
   subcategories,
   reserves,
+  rules,
   profileId,
   isCompany,
 }: {
   categories: Cat[];
   subcategories: Sub[];
   reserves: ReserveOption[];
+  rules: { id: string; pattern: string; category_name: string }[];
   profileId: string;
   /** Empresa não tem categorias de aporte (Construção / Aportes). */
   isCompany: boolean;
@@ -160,12 +163,23 @@ export function CategoriesClient({
     }
   }
 
+  async function handleDeleteRule(id: string) {
+    if (!confirm('Excluir esta regra? Lançamentos existentes não mudam.')) return;
+    const res = await deleteCategoryRule(id);
+    if ('error' in res) {
+      toast({ variant: 'destructive', title: 'Erro', description: res.error });
+    } else {
+      toast({ title: 'Regra excluída' });
+      router.refresh();
+    }
+  }
+
   const parentForEditingSub = editingSubcategory
     ? categories.find((category) => category.id === editingSubcategory.category_id) ?? null
     : null;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 2xl:grid-cols-3">
       {kinds.map((kind) => {
         const cats = categories.filter((c) => c.kind === kind);
         return (
@@ -299,6 +313,38 @@ export function CategoriesClient({
           </Card>
         );
       })}
+
+      <Card className="lg:col-span-2 2xl:col-span-3">
+        <CardHeader>
+          <CardTitle className="text-lg">Regras automáticas</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {rules.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">
+              Nenhuma regra ainda. Elas são criadas na importação.
+            </p>
+          ) : (
+            <ul className="space-y-1">
+              {rules.map((rule) => (
+                <li key={rule.id} className="flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-muted">
+                  <span className="text-sm flex-1 min-w-0 truncate">
+                    contém <strong>{rule.pattern}</strong> → {rule.category_name}
+                  </span>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                    onClick={() => handleDeleteRule(rule.id)}
+                    title="Excluir regra"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <NewCategoryDialog
         profileId={profileId}

@@ -81,3 +81,8 @@ export function formatPercent(value: number, fractionDigits = 0): string {
     maximumFractionDigits: fractionDigits,
   })}%`;
 }
+
+/** "1 lançamento", "2 lançamentos". */
+export function lancamentos(n: number): string {
+  return `${n} ${n === 1 ? 'lançamento' : 'lançamentos'}`;
+}

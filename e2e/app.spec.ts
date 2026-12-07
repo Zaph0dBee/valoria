@@ -5,7 +5,7 @@ test.describe('acesso', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   test('rotas protegidas mandam para o login', async ({ page }) => {
-    for (const path of ['/dashboard', '/transacoes', '/categorias', '/metas', '/importar', '/relatorios']) {
+    for (const path of ['/dashboard', '/transacoes', '/contas', '/categorias', '/metas', '/importar', '/relatorios']) {
       await page.goto(path);
       await expect(page).toHaveURL(/\/login/);
     }
@@ -61,7 +61,7 @@ test('importar o mesmo CSV duas vezes não duplica lançamentos', async ({ page 
   // Arquivo em Windows-1252: o cabeçalho "Descrição" precisa ser reconhecido.
   await expect(page.getByText(description)).toBeVisible();
   await page.getByRole('button', { name: 'Importar 1' }).click();
-  await expect(page.getByText('1 lançamentos importados', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 lançamento importado', { exact: true })).toBeVisible();
 
   await page.goto('/importar');
   await page.locator('input[type=file]').setInputFiles(file);
