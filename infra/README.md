@@ -53,9 +53,13 @@ Projeto no Dokploy criado como `valoriafinancas-valoriafinancas-cpehcm` (nome ge
 - `NEXT_PUBLIC_*` sao embutidas no build: mudou a URL ou a chave, precisa rebuildar.
 - Dokploy: no projeto `valoria-financas`, Create Service > Compose, fonte Git `Zaph0dBee/valoria`, branch `vps`,
   Compose Path `./infra/app/docker-compose.yml`, Environment = `~/segredos/valoria-app.env`.
-- **No ar desde 2026-12-07, fora do Dokploy** (o servico Compose do app nunca foi criado no painel):
-  `docker compose -p valoria-app` rodado pelo `zaphod`, container `valoria-app-app-1`, codigo em `~/valoria/app-src`.
-  Atualizar: push na `vps` (o Dokploy do Supabase puxa o codigo novo) e depois `~/valoria/atualizar-app.sh` na VPS.
-  Se um dia criar o servico no Dokploy, antes `docker compose -p valoria-app down` (as rotas do Traefik tem o mesmo nome).
+- **No ar desde 2026-12-07** pelo Dokploy (Compose `valoriafinancas-valoriafinancas-4yij0g`, autodeploy da `vps`):
+  cada push na `vps` republica o app e o Supabase.
+
+## E-mail (SMTP)
+- Gmail `yoru3570@gmail.com` (senha de app em `~/segredos/valoria-gmail.senha`), porta 587, remetente "Valoria".
+  Limite do Gmail: ~500 e-mails/dia. Confirmacao de cadastro continua desligada (`ENABLE_EMAIL_AUTOCONFIRM=true`).
+- "Esqueci minha senha": `/recuperar-senha` -> e-mail (modelo em `/emails/recuperar-senha`, servido pelo app) ->
+  `/auth/callback?next=/nova-senha`. O link precisa ser aberto no mesmo navegador (PKCE).
 - Testado em 2026-11-30 (build 1m11s): `/` 200, `/login` 200, `/dashboard` redireciona para o login,
   chunks apontam so para `api-valoria...` (nenhuma referencia a nuvem antiga).
