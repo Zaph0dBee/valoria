@@ -317,6 +317,13 @@ export type Database = {
             referencedRelation: 'financial_profiles';
             referencedColumns: ['id'];
           },
+          {
+            foreignKeyName: 'transactions_recurring_rule_id_fkey';
+            columns: ['recurring_rule_id'];
+            isOneToOne: false;
+            referencedRelation: 'recurring_transactions';
+            referencedColumns: ['id'];
+          },
         ];
       };
       category_rules: {
