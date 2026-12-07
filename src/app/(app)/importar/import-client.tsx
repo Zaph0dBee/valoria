@@ -30,17 +30,20 @@ import type { TransferReason } from '@/types/database';
 
 type Cat = { id: string; profile_id: string; name: string; kind: TransactionKind; color: string };
 type ProfileOption = { id: string; kind: ProfileKind; name: string; color: string };
+type Sub = { id: string; category_id: string; name: string };
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_IMPORT_ROWS = 2000;
 
 export function ImportClient({
   categories,
+  subcategories,
   profiles,
   defaultProfileId,
   showProfileField,
 }: {
   categories: Cat[];
+  subcategories: Sub[];
   profiles: ProfileOption[];
   /** Vazio no Consolidado: a pessoa precisa escolher. */
   defaultProfileId: string;
@@ -120,6 +123,10 @@ export function ImportClient({
     setRows((prev) => applyToSame(prev, index, category_id));
   }
 
+  function updateSubcategory(index: number, subcategory_id: string | null) {
+    setRows((prev) => applyToSame(prev, index, prev[index].category_id ?? null, subcategory_id));
+  }
+
   function updateRow(index: number, patch: Partial<ReviewRow>) {
     setRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)));
   }
@@ -127,7 +134,12 @@ export function ImportClient({
   async function saveRule(index: number) {
     const r = rows[index];
     if (!r.category_id || !r.ruleText) return;
-    const res = await createCategoryRule({ profile_id: profileId, text: r.ruleText, category_id: r.category_id });
+    const res = await createCategoryRule({
+      profile_id: profileId,
+      text: r.ruleText,
+      category_id: r.category_id,
+      subcategory_id: r.subcategory_id ?? null,
+    });
     if ('error' in res) {
       toast({ variant: 'destructive', title: 'Erro ao criar regra', description: res.error });
       return;
@@ -150,6 +162,7 @@ export function ImportClient({
               ...r,
               kind,
               category_id: null,
+              subcategory_id: null,
               touched: false,
               origem: null,
               ruleText: undefined,
@@ -273,6 +286,7 @@ export function ImportClient({
                       const next: ReviewRow[] = rows.map((r) => ({
                         ...r,
                         category_id: null,
+                        subcategory_id: null,
                         touched: false,
                         origem: null,
                         ruleText: undefined,
@@ -424,6 +438,28 @@ export function ImportClient({
                             ))}
                         </SelectContent>
                       </Select>
+                      {(() => {
+                        const subs = subcategories.filter((s) => s.category_id === r.category_id);
+                        if (!r.category_id || subs.length === 0) return null;
+                        return (
+                          <Select
+                            value={r.subcategory_id ?? 'none'}
+                            onValueChange={(v) => updateSubcategory(i, v === 'none' ? null : v)}
+                          >
+                            <SelectTrigger className="h-7 text-xs" aria-label={`Subcategoria: ${r.description}`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">Sem subcategoria</SelectItem>
+                              {subs.map((s) => (
+                                <SelectItem key={s.id} value={s.id}>
+                                  {s.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        );
+                      })()}
                       {r.origem && !r.touched && (
                         <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
                           {r.origem === 'regra' ? 'regra' : 'histórico'}
@@ -432,7 +468,8 @@ export function ImportClient({
                       {r.touched && r.category_id && r.ruleText !== undefined && (
                         <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                           <span>
-                            Sempre usar {profileCategories.find((c) => c.id === r.category_id)?.name} para descrições com
+                            Sempre usar {profileCategories.find((c) => c.id === r.category_id)?.name}
+                            {r.subcategory_id && ` › ${subcategories.find((s) => s.id === r.subcategory_id)?.name ?? ''}`} para descrições com
                           </span>
                           <input
                             value={r.ruleText}

@@ -26,6 +26,7 @@ export function invertSigns(rows: ReviewRow[]): ReviewRow[] {
       kind: flip ? (r.kind === 'receita' ? 'despesa' : 'receita') : r.kind,
       direction: r.direction === 'in' ? 'out' : 'in',
       category_id: null,
+      subcategory_id: null,
       touched: false,
       origem: null,
       ruleText: undefined,
@@ -36,14 +37,20 @@ export function invertSigns(rows: ReviewRow[]): ReviewRow[] {
 }
 
 /** Escolha manual na linha `index`; as não tocadas com mesmo tipo e chave recebem a mesma categoria. */
-export function applyToSame(rows: ReviewRow[], index: number, category_id: string | null): ReviewRow[] {
+export function applyToSame(
+  rows: ReviewRow[],
+  index: number,
+  category_id: string | null,
+  subcategory_id: string | null = null,
+): ReviewRow[] {
   const key = descriptionKey(rows[index].description);
   return rows.map((r, i) => {
     if (i === index) {
-      return { ...r, category_id, touched: true, origem: null, ruleText: category_id ? ruleHint(rows[index].description) : undefined };
+      const ruleText = category_id ? r.ruleText ?? ruleHint(rows[index].description) : undefined;
+      return { ...r, category_id, subcategory_id, touched: true, origem: null, ruleText };
     }
     if (category_id && !r.touched && r.kind !== 'transferencia' && r.kind === rows[index].kind && descriptionKey(r.description) === key) {
-      return { ...r, category_id, origem: null };
+      return { ...r, category_id, subcategory_id, origem: null };
     }
     return r;
   });
@@ -63,6 +70,6 @@ export function applySuggestions(rows: ReviewRow[], suggestions: RowSuggestion[]
       : { ...r, ...noLink };
     if (r.touched) return next;
     const category_id = s.category_id ?? s.conta?.category_id ?? null;
-    return { ...next, category_id, origem: s.category_id ? s.origem : null };
+    return { ...next, category_id, subcategory_id: s.category_id ? s.subcategory_id : null, origem: s.category_id ? s.origem : null };
   });
 }

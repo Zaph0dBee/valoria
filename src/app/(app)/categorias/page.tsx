@@ -30,7 +30,7 @@ export default async function CategoriasPage() {
           .order('name'),
         supabase
           .from('category_rules')
-          .select('id, pattern, categories(name)')
+          .select('id, pattern, categories(name), subcategories(name)')
           .eq('profile_id', profileId)
           .order('pattern'),
       ])
@@ -54,7 +54,10 @@ export default async function CategoriasPage() {
           rules={(ruleRes.data ?? []).map((r) => ({
             id: r.id,
             pattern: r.pattern,
-            category_name: (r.categories as { name: string } | null)?.name ?? '',
+            category_name: [
+              (r.categories as { name: string } | null)?.name,
+              (r.subcategories as { name: string } | null)?.name,
+            ].filter(Boolean).join(' › '),
           }))}
           profileId={profileId}
           isCompany={profileCtx.activeProfile?.kind === 'pj'}

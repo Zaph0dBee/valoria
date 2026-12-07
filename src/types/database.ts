@@ -362,6 +362,13 @@ export type Database = {
             referencedRelation: 'categories';
             referencedColumns: ['id'];
           },
+          {
+            foreignKeyName: 'category_rules_subcategory_id_fkey';
+            columns: ['subcategory_id'];
+            isOneToOne: false;
+            referencedRelation: 'subcategories';
+            referencedColumns: ['id'];
+          },
         ];
       };
       recurring_transactions: {

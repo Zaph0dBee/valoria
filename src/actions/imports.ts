@@ -14,6 +14,7 @@ export type ParsedRow = {
   kind: TransactionKind;
   description: string;
   category_id?: string | null;
+  subcategory_id?: string | null;
   /** Sinal original no extrato: entrada ("in") ou saída ("out"). */
   direction?: 'in' | 'out';
   /** Para transferências: o OUTRO perfil (origem se entrada, destino se saída). */
@@ -31,13 +32,15 @@ const ParsedRowSchema = z
   kind: z.enum(['receita', 'despesa', 'reserva', 'transferencia']),
   description: z.string().trim().min(1).max(200),
   category_id: z.string().uuid().nullable().optional(),
+  subcategory_id: z.string().uuid().nullable().optional(),
   direction: z.enum(['in', 'out']).optional(),
   transfer_profile_id: z.string().uuid().nullable().optional(),
   transfer_reason: z.enum(['pro_labore', 'lucros', 'aporte_capital', 'outro']).nullable().optional(),
   recurring_rule_id: z.string().uuid().nullable().optional(),
   recurring_occurrence_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   })
-  .refine((r) => !r.recurring_rule_id === !r.recurring_occurrence_date);
+  .refine((r) => !r.recurring_rule_id === !r.recurring_occurrence_date)
+  .refine((r) => !r.subcategory_id || !!r.category_id);
 
 const ImportSchema = z.object({
   profile_id: z.string().uuid(),
@@ -101,6 +104,22 @@ export async function importTransactions(input: {
         error: `A categoria de "${mismatch.description}" não corresponde ao tipo do lançamento`,
       };
     }
+  }
+
+  const subcategoryIds = [...new Set(parsed.data.rows.flatMap((row) => row.subcategory_id ? [row.subcategory_id] : []))];
+  if (subcategoryIds.length) {
+    const { data: subs, error: subsError } = await supabase
+      .from('subcategories')
+      .select('id, category_id')
+      .eq('user_id', user.id)
+      .eq('archived', false)
+      .in('id', subcategoryIds);
+    if (subsError) return { error: subsError.message };
+    const parentById = new Map((subs ?? []).map((s) => [s.id, s.category_id]));
+    const wrong = parsed.data.rows.find(
+      (row) => row.subcategory_id && parentById.get(row.subcategory_id) !== row.category_id,
+    );
+    if (wrong) return { error: `A subcategoria de "${wrong.description}" não pertence à categoria escolhida` };
   }
 
   // Contas previstas: valida cada vínculo (a conta é do usuário e do perfil, ativa, do mesmo tipo,
@@ -274,7 +293,7 @@ export async function importTransactions(input: {
       description: row.description,
       category_id: row.category_id ?? billCategory.get(row.recurring_rule_id ?? '')?.category_id ?? null,
       subcategory_id: row.category_id
-        ? null
+        ? row.subcategory_id ?? null
         : billCategory.get(row.recurring_rule_id ?? '')?.subcategory_id ?? null,
       recurring_rule_id: row.recurring_rule_id ?? null,
       recurring_occurrence_date: row.recurring_occurrence_date ?? null,

@@ -85,3 +85,20 @@ describe('applySuggestions com resposta atrasada', () => {
     expect(out[1].category_id).toBe('a');
   });
 });
+
+describe('subcategoria', () => {
+  it('sugestão traz a subcategoria junto com a categoria', () => {
+    const [a] = applySuggestions([row()], [{ category_id: 'cat', subcategory_id: 'sub', origem: 'historico', conta: null }]);
+    expect(a).toMatchObject({ category_id: 'cat', subcategory_id: 'sub' });
+  });
+  it('escolher subcategoria vale para as linhas iguais; trocar a categoria limpa', () => {
+    const rows = [row({ description: 'Uber 1' }), row({ description: 'UBER 2' })];
+    const withCat = applyToSame(rows, 0, 'transporte');
+    const withSub = applyToSame(withCat, 0, 'transporte', 'apps');
+    expect(withSub.map((r) => r.subcategory_id)).toEqual(['apps', 'apps']);
+    expect(applyToSame(withSub, 0, 'lazer')[0].subcategory_id).toBeNull();
+  });
+  it('inverter sinais limpa a subcategoria', () => {
+    expect(invertSigns([row({ category_id: 'c', subcategory_id: 's' })])[0].subcategory_id).toBeNull();
+  });
+});
