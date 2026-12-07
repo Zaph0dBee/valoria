@@ -1,4 +1,4 @@
-# Imagem do app Valoria para a VPS (branch vps). NEXT_PUBLIC_* sao embutidas no build.
+# Imagem do app Valoria para a VPS (branch main). NEXT_PUBLIC_* sao embutidas no build.
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./

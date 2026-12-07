@@ -12,7 +12,7 @@ e empresas (PJ) separadas e consolidadas, com relatórios.
 
 - **Produção na VPS desde 2026-12-07:** https://app-valoria.srv.arvanolix.tech (Dokploy, projeto
   `valoria-financas`: Compose do Supabase + Compose "site" do app). Detalhes em `infra/README.md`.
-- GitHub `Zaph0dBee/valoria`. **Branch de produção: `vps`** (autodeploy no Dokploy a cada push;
+- GitHub `Zaph0dBee/valoria`. **Branch de produção: `main`** (autodeploy no Dokploy a cada push;
   push direto, aprovado pelo usuário) depois de `npm run check` e `npm run build` verdes.
 - Banco: Supabase self-hosted na VPS (container `valoriafinancas-valoriafinancas-cpehcm-db-1`,
   objetos de `supabase_admin`). **Tem usuários reais** (28): migrations precisam preservar dados;

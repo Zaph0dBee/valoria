@@ -10,7 +10,7 @@ Nenhum segredo neste arquivo.
 | App (futuro) | `https://app-valoria.srv.arvanolix.tech` |
 | Segredos (VPS) | `~/segredos/valoria-supabase.env` (modo 600) |
 | Supabase (Studio) | `Valoria Financas - Prod` |
-| Branch de deploy | `vps` |
+| Branch de deploy | `main` (a `vps` foi juntada na `main` em 2026-12-07 e apagada) |
 
 ## O que e
 Supabase proprio (Postgres 17 + Auth, REST, Realtime, Storage, Meta, Studio, gateway) em
@@ -20,7 +20,7 @@ nenhuma porta publicada; dados em volumes nomeados; so o gateway entra na `dokpl
 Cadastro por e-mail aberto, com confirmacao automatica ate existir SMTP.
 
 ## Subir (Dokploy)
-1. Projeto `valoria-financas` > Create Service > Compose, fonte GitHub `Zaph0dBee/valoria`, branch `vps`,
+1. Projeto `valoria-financas` > Create Service > Compose, fonte GitHub `Zaph0dBee/valoria`, branch `main`,
    Compose Path `./infra/supabase/docker-compose.yml`.
 2. Aba Environment: colar o conteudo de `~/segredos/valoria-supabase.env`
    (PowerShell: `ssh arvanolix "cat ~/segredos/valoria-supabase.env" | Set-Clipboard`).
@@ -49,12 +49,12 @@ Projeto no Dokploy criado como `valoriafinancas-valoriafinancas-cpehcm` (nome ge
 
 ## App (Next.js)
 - `Dockerfile` na raiz + `infra/app/docker-compose.yml` (Traefik, dominio `app-valoria.srv.arvanolix.tech`, healthcheck).
-  `output: 'standalone'` esta no `next.config.mjs` **so na branch `vps`** (a `main`/Vercel nao usa).
+  `output: 'standalone'` so liga com `BUILD_STANDALONE=1` (o Dockerfile define; a Vercel nao).
 - `NEXT_PUBLIC_*` sao embutidas no build: mudou a URL ou a chave, precisa rebuildar.
-- Dokploy: no projeto `valoria-financas`, Create Service > Compose, fonte Git `Zaph0dBee/valoria`, branch `vps`,
+- Dokploy: no projeto `valoria-financas`, Create Service > Compose, fonte Git `Zaph0dBee/valoria`, branch `main`,
   Compose Path `./infra/app/docker-compose.yml`, Environment = `~/segredos/valoria-app.env`.
-- **No ar desde 2026-12-07** pelo Dokploy (Compose `valoriafinancas-valoriafinancas-4yij0g`, autodeploy da `vps`):
-  cada push na `vps` republica o app e o Supabase.
+- **No ar desde 2026-12-07** pelo Dokploy (Compose `valoriafinancas-valoriafinancas-4yij0g`, autodeploy da `main`):
+  cada push na `main` republica o app e o Supabase. A Vercel tambem builda a `main`, mas o `vercel.json` so redireciona.
 
 ## E-mail (SMTP)
 - Gmail `yoru3570@gmail.com` (senha de app em `~/segredos/valoria-gmail.senha`), porta 587, remetente "Valoria".
