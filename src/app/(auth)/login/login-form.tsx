@@ -1,7 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,6 +13,7 @@ import { safeRedirectPath } from '@/lib/navigation';
 export function LoginForm() {
   const [loading, setLoading] = React.useState(false);
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { toast } = useToast();
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -44,12 +46,22 @@ export function LoginForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {searchParams.get('error') === 'callback' && (
+        <p className="text-sm text-destructive" role="alert">
+          O link expirou, já foi usado ou foi aberto em outro navegador. Peça um novo em &ldquo;Esqueci minha senha&rdquo;.
+        </p>
+      )}
       <div className="space-y-2">
         <Label htmlFor="email">E-mail</Label>
         <Input id="email" name="email" type="email" autoComplete="email" required />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="password">Senha</Label>
+        <div className="flex items-baseline justify-between">
+          <Label htmlFor="password">Senha</Label>
+          <Link href="/recuperar-senha" className="text-sm text-primary underline-offset-4 hover:underline">
+            Esqueci minha senha
+          </Link>
+        </div>
         <Input id="password" name="password" type="password" autoComplete="current-password" required />
       </div>
       <Button type="submit" className="w-full" disabled={loading}>

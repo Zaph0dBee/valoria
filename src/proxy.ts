@@ -14,7 +14,8 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/metas') ||
     pathname.startsWith('/importar') ||
     pathname.startsWith('/relatorios') ||
-    pathname.startsWith('/empresas');
+    pathname.startsWith('/empresas') ||
+    pathname.startsWith('/nova-senha');
 
   if (!userId && isProtectedRoute) {
     const url = request.nextUrl.clone();

@@ -36,6 +36,10 @@ servicos["studio"]["volumes"] = ["snippets:/app/snippets"]
 servicos["studio"]["environment"].pop("EDGE_FUNCTIONS_MANAGEMENT_FOLDER", None)
 servicos["studio"]["environment"]["SITE_URL"] = "${SITE_URL}"
 
+# E-mail de "esqueci minha senha" em portugues; o modelo e servido pelo app
+servicos["auth"]["environment"]["GOTRUE_MAILER_SUBJECTS_RECOVERY"] = "Valoria: crie uma senha nova"
+servicos["auth"]["environment"]["GOTRUE_MAILER_TEMPLATES_RECOVERY"] = "${SITE_URL}/emails/recuperar-senha"
+
 # Realtime descobre o tenant pelo primeiro rotulo do nome do host
 servicos["realtime"]["networks"] = {"default": {"aliases": ["realtime-dev.supabase-realtime"]}}
 
