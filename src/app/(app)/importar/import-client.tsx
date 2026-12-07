@@ -65,17 +65,24 @@ export function ImportClient({
     if (!forProfile || list.length === 0) return;
     const token = ++suggestToken.current;
     setSuggesting(true);
-    const res = await suggestImport({
-      profile_id: forProfile,
-      rows: list.map(({ occurred_on, amount, kind, description }) => ({ occurred_on, amount, kind, description })),
-    });
-    if (token !== suggestToken.current) return;
-    setSuggesting(false);
-    if ('error' in res) {
-      toast({ variant: 'destructive', title: 'Não foi possível sugerir categorias', description: res.error });
-      return;
+    try {
+      const res = await suggestImport({
+        profile_id: forProfile,
+        rows: list.map(({ occurred_on, amount, kind, description }) => ({ occurred_on, amount, kind, description })),
+      });
+      if (token !== suggestToken.current) return;
+      if ('error' in res) {
+        toast({ variant: 'destructive', title: 'Não foi possível sugerir categorias', description: res.error });
+        return;
+      }
+      setRows((prev) => (prev.length === list.length ? applySuggestions(prev, res.suggestions, list) : prev));
+    } catch {
+      if (token === suggestToken.current) {
+        toast({ variant: 'destructive', title: 'Não foi possível sugerir categorias' });
+      }
+    } finally {
+      if (token === suggestToken.current) setSuggesting(false);
     }
-    setRows((prev) => (prev.length === list.length ? applySuggestions(prev, res.suggestions) : prev));
   }
 
   async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {

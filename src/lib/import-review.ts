@@ -46,10 +46,11 @@ export function applyToSame(rows: ReviewRow[], index: number, category_id: strin
   });
 }
 
-export function applySuggestions(rows: ReviewRow[], suggestions: RowSuggestion[]): ReviewRow[] {
+/** `sent`: linhas enviadas à sugestão; linhas cujo tipo mudou desde então ficam como estão. */
+export function applySuggestions(rows: ReviewRow[], suggestions: RowSuggestion[], sent?: ReviewRow[]): ReviewRow[] {
   return rows.map((r, i) => {
     const s = suggestions[i];
-    if (!s || r.kind === 'transferencia') return r;
+    if (!s || r.kind === 'transferencia' || (sent && sent[i]?.kind !== r.kind)) return r;
     const next: ReviewRow = s.conta
       ? { ...r, recurring_rule_id: s.conta.rule_id, recurring_occurrence_date: s.conta.occurrence_date, conta: { rule_id: s.conta.rule_id, name: s.conta.name, occurrence_date: s.conta.occurrence_date } }
       : { ...r, ...noLink };

@@ -59,3 +59,15 @@ describe('applySuggestions', () => {
     expect(r).toMatchObject({ category_id: 'c', origem: null });
   });
 });
+
+describe('applySuggestions com resposta atrasada', () => {
+  it('ignora linhas cujo tipo mudou desde o envio', () => {
+    const sent = [row(), row()];
+    const now = [row({ kind: 'receita' }), row()];
+    const sug = { category_id: 'a', subcategory_id: null, origem: 'regra' as const, conta: { rule_id: 'r', name: 'Luz', occurrence_date: '2026-12-05', category_id: 'a' } };
+    const out = applySuggestions(now, [sug, sug], sent);
+    expect(out[0].category_id ?? null).toBeNull();
+    expect(out[0].recurring_rule_id ?? null).toBeNull();
+    expect(out[1].category_id).toBe('a');
+  });
+});
