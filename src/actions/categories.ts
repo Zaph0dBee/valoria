@@ -32,6 +32,8 @@ const CategoryUpdateSchema = PlanningFieldsSchema.extend({
   group: GroupSchema.nullable().optional(),
   /** Só despesas da empresa (o banco também garante). */
   is_tax: z.boolean().optional(),
+  /** Só receitas e despesas: sai de receita/despesa/resultado, mas fica no saldo. */
+  exclude_from_result: z.boolean().optional(),
 }).refine((value) => Object.keys(value).length > 0, 'Nenhum campo para atualizar');
 
 const SubcategorySchema = z.object({
@@ -128,6 +130,7 @@ export async function updateCategory(
   } else {
     update.group = update.group ?? 'construcao';
     update.expense_nature = null;
+    delete update.exclude_from_result;
   }
 
   if (update.default_reserve_id) {

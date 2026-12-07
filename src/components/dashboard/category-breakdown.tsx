@@ -8,10 +8,11 @@ type Item = {
   category_color: string | null;
   kind: TransactionKind | null;
   total: number;
+  exclude_from_result?: boolean;
 };
 
 export function CategoryBreakdown({ items }: { items: Item[] }) {
-  const despesas = items.filter((i) => i.kind === 'despesa' && Number(i.total) > 0);
+  const despesas = items.filter((i) => i.kind === 'despesa' && !i.exclude_from_result && Number(i.total) > 0);
   const total = despesas.reduce((s, i) => s + Number(i.total), 0);
 
   if (!despesas.length) {

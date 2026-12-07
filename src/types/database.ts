@@ -109,6 +109,7 @@ export type Database = {
           planning_notes: string | null;
           default_reserve_id: string | null;
           is_tax: boolean;
+          exclude_from_result: boolean;
           created_at: string;
         };
         Insert: {
@@ -118,6 +119,7 @@ export type Database = {
           name: string;
           kind: CategoryKind;
           is_tax?: boolean;
+          exclude_from_result?: boolean;
           color?: string;
           icon?: string | null;
           sort_order?: number;
@@ -139,6 +141,7 @@ export type Database = {
           name?: string;
           kind?: CategoryKind;
           is_tax?: boolean;
+          exclude_from_result?: boolean;
           color?: string;
           icon?: string | null;
           sort_order?: number;
@@ -623,6 +626,7 @@ export type Database = {
           total: number;
           transactions_count: number;
           profile_id: string;
+          exclude_from_result: boolean;
         };
         Relationships: [];
       };

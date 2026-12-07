@@ -11,7 +11,7 @@ declare u uuid; ym record;
 begin
   for u in select distinct user_id from public.transactions loop
     perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
-    for ym in select * from (values (2026, 9), (2026, 10), (2026, 11)) v(y, m) loop
+    for ym in select * from (values (2026, 9), (2026, 10), (2026, 11), (2026, 12)) v(y, m) loop
       execute format(
         'insert into %I select %L::uuid, %s, %s, s.* from public.get_monthly_financial_summary(%s, %s) s',
         target, u, ym.y, ym.m, ym.y, ym.m);
@@ -22,7 +22,9 @@ end $$;
 create temp table snap_before (
   user_id uuid, y int, m int, month date, saldo_inicial numeric, total_receita numeric,
   total_despesa numeric, resultado_operacional numeric, total_aportes numeric,
-  disponivel_antes_aportes numeric, saldo_final numeric, transactions_count bigint);
+  disponivel_antes_aportes numeric, saldo_final numeric, transactions_count bigint,
+  transf_recebidas numeric, transf_enviadas numeric, entradas_transferidas numeric,
+  pro_labore_pago numeric, lucros_distribuidos numeric);
 select pg_temp.snapshot_summaries('snap_before');
 
 -- <migration aqui>

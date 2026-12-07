@@ -54,6 +54,7 @@ type Cat = {
   planning_notes: string | null;
   default_reserve_id: string | null;
   is_tax?: boolean;
+  exclude_from_result?: boolean;
 };
 
 type Sub = {
@@ -221,6 +222,14 @@ export function CategoriesClient({
                                 className="mt-0.5 inline-block rounded-sm bg-muted px-1.5 text-[10px] uppercase tracking-wide text-muted-foreground"
                               >
                                 imposto
+                              </span>
+                            )}
+                            {c.exclude_from_result && (
+                              <span
+                                data-testid={`fora-badge-${c.name}`}
+                                className="mt-0.5 ml-1 inline-block rounded-sm bg-muted px-1.5 text-[10px] uppercase tracking-wide text-muted-foreground"
+                              >
+                                fora do resultado
                               </span>
                             )}
                             {planned !== null && planned > 0 && (
@@ -740,10 +749,13 @@ function EditCategoryDialog({
   const [defaultReserveId, setDefaultReserveId] = React.useState('none');
   const [isTax, setIsTax] = React.useState(false);
   const canBeTax = isCompany && category?.kind === 'despesa';
+  const [excludeFromResult, setExcludeFromResult] = React.useState(false);
+  const canBeExcluded = category?.kind === 'receita' || category?.kind === 'despesa';
 
   React.useEffect(() => {
     if (!category) return;
     setIsTax(Boolean(category.is_tax));
+    setExcludeFromResult(Boolean(category.exclude_from_result));
     setName(category.name);
     setColor(category.color);
     setGroup(category.group ?? (category.kind === 'reserva' ? 'construcao' : 'none'));
@@ -778,6 +790,7 @@ function EditCategoryDialog({
       planning_notes: planningNotes.trim() || null,
       default_reserve_id: category.kind === 'reserva' && defaultReserveId !== 'none' ? defaultReserveId : null,
       ...(canBeTax ? { is_tax: isTax } : {}),
+      ...(canBeExcluded ? { exclude_from_result: excludeFromResult } : {}),
     });
     setLoading(false);
 
@@ -851,6 +864,24 @@ function EditCategoryDialog({
                 className="mt-0.5 h-4 w-4 accent-current"
               />
               <span className="block text-sm font-medium">É imposto (entra em &quot;Impostos&quot; no painel da empresa)</span>
+            </label>
+          )}
+
+          {canBeExcluded && (
+            <label className="flex items-start gap-3 rounded-md border border-border p-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={excludeFromResult}
+                onChange={(event) => setExcludeFromResult(event.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-current"
+              />
+              <span>
+                <span className="block text-sm font-medium">Fora do resultado</span>
+                <span className="block text-xs text-muted-foreground">
+                  Para dinheiro que só muda de lugar, como transferência entre contas suas. Continua no saldo,
+                  mas não conta como {category?.kind === 'receita' ? 'receita' : 'despesa'} no painel nem nos relatórios.
+                </span>
+              </span>
             </label>
           )}
 
