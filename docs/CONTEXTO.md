@@ -1,6 +1,6 @@
 # Contexto do projeto Valoria (para o Claude)
 
-Atualizado em 2026-11-30. Carregado automaticamente pelo `CLAUDE.md`.
+Atualizado em 2026-12-07. Carregado automaticamente pelo `CLAUDE.md`.
 
 ## O que é
 
@@ -10,20 +10,17 @@ e empresas (PJ) separadas e consolidadas, com relatórios.
 
 ## Infra e deploy
 
-- GitHub `Zaph0dBee/valoria`. **Push direto na `main`** (aprovado pelo usuário, sem PR),
-  depois de `npm run check` (typecheck + lint + vitest) e `npm run build` verdes.
-- Vercel: projeto `prj_mORoCGPi3AAky1UR7QIeb0CtjCAN`, time `team_hdjluXa0PTLOD0ukkWXy0lm6`;
-  cada push na main publica em produção: https://valoria-azadi.vercel.app
-- Banco: **Supabase na nuvem**, projeto `tgtsfodmdoclscklhglz`. **Tem usuários reais**
-  (27 em 2026-11-25): migrations precisam preservar dados.
-- **O Valoria ainda NÃO está na VPS.** O Supabase self-hosted da VPS arvanolix
-  (`legacy-api.srv.arvanolix.tech`) é de outro sistema (Legacy Essence). Migrar o
-  Valoria para a VPS é um projeto futuro.
-- Se o conector (MCP) do Supabase não enxergar o projeto, o usuário pode rodar o SQL
-  no SQL Editor do painel (foi assim em 2026-11-30). Rodando pelo painel, a migration
-  não fica registrada em `supabase_migrations`; o arquivo em `supabase/migrations/` é a fonte.
-- Com `apply_migration` do MCP, a versão registrada é o horário atual: renomear o arquivo
-  local para bater.
+- **Produção na VPS desde 2026-12-07:** https://app-valoria.srv.arvanolix.tech (Dokploy, projeto
+  `valoria-financas`: Compose do Supabase + Compose "site" do app). Detalhes em `infra/README.md`.
+- GitHub `Zaph0dBee/valoria`. **Branch de produção: `vps`** (autodeploy no Dokploy a cada push;
+  push direto, aprovado pelo usuário) depois de `npm run check` e `npm run build` verdes.
+- Banco: Supabase self-hosted na VPS (container `valoriafinancas-valoriafinancas-cpehcm-db-1`,
+  objetos de `supabase_admin`). **Tem usuários reais** (28): migrations precisam preservar dados;
+  aplicar como `supabase_admin` antes do push do app.
+- A Vercel (https://valoria-azadi.vercel.app, branch `main`) só redireciona para a VPS (`vercel.json`).
+  O Supabase da nuvem (`tgtsfodmdoclscklhglz`) ficou congelado como cópia de 2026-12-07; ninguém mais
+  escreve lá. Não recopiar a nuvem por cima da VPS.
+- E-mail (esqueci minha senha) sai pelo Gmail do usuário; cadastro sem confirmação de e-mail.
 - E2E (Playwright) precisa de `E2E_EMAIL`/`E2E_PASSWORD` no `.env.local` (hoje não estão lá).
   A conta logada no navegador do Playwright é **conta de teste**: pode importar e criar
   dados à vontade, sem precisar apagar.
