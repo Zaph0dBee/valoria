@@ -17,7 +17,7 @@ test.afterEach(async ({ page }, testInfo) => {
   if (testInfo.project.name !== 'desktop') return;
   await deleteTransactionsContaining(page, RUN_ID);
   await deleteTransactionsContaining(page, ELECTRIC);
-  await deleteRulesContaining(page, 'SUPERMERCADO EXEMPLO');
+  await deleteRulesContaining(page, 'exemplo teste');
   await deleteBillsContaining(page, RUN_ID);
 });
 
@@ -25,6 +25,22 @@ async function uploadFixture(page: Page) {
   await page.goto('/importar');
   await page.locator('input[type=file]').setInputFiles(FIXTURE);
   await expect(page.getByText(SUPERMARKET)).toBeVisible();
+  await suggestionsSettled(page);
+}
+
+/** "Inverter sinais" fica desabilitado enquanto as sugestões estão a caminho. */
+const suggestionsSettled = (page: Page) =>
+  expect(page.getByRole('button', { name: 'Inverter sinais' })).toBeEnabled();
+
+/** Escolhe a 1ª categoria do supermercado e cria a regra; depois cancela a importação. */
+async function createSupermarketRule(page: Page) {
+  const row = reviewRow(page, SUPERMARKET);
+  await row.getByRole('combobox').nth(1).click(); // 0 = Tipo, 1 = Categoria
+  await page.getByRole('option').first().click();
+  await row.getByLabel(`Trecho da regra: ${SUPERMARKET}`).fill(SUPERMARKET);
+  await row.getByRole('button', { name: 'Criar regra' }).click();
+  await expect(page.getByText('Regra criada', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancelar' }).click();
 }
 
 const reviewRow = (page: Page, description: string) => page.getByRole('row').filter({ hasText: description });
@@ -46,15 +62,7 @@ const billCard = (page: Page, name: string) =>
 
 test('regra criada na importação vale na próxima', async ({ page }) => {
   await uploadFixture(page);
-  const row = reviewRow(page, SUPERMARKET);
-  await row.getByRole('combobox').nth(1).click(); // 0 = Tipo, 1 = Categoria
-  await page.getByRole('option').first().click();
-  await row.getByLabel(`Trecho da regra: ${SUPERMARKET}`).fill('SUPERMERCADO EXEMPLO');
-  await row.getByRole('button', { name: 'Criar regra' }).click();
-  await expect(page.getByText('Regra criada', { exact: true })).toBeVisible();
-
-  // Cancela (não grava) e importa de novo: a regra sugere a categoria.
-  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await createSupermarketRule(page);
   await uploadFixture(page);
   await expect(reviewRow(page, SUPERMARKET).getByText('regra', { exact: true })).toBeVisible();
 });
@@ -63,12 +71,17 @@ test('trocar o perfil do extrato recalcula as sugestões', async ({ page }) => {
   await uploadFixture(page);
   const profile = page.getByRole('combobox', { name: 'De quem é este extrato?' });
   test.skip((await profile.count()) === 0, 'conta de teste sem empresa');
+  await createSupermarketRule(page);
+  await uploadFixture(page);
+  const badge = reviewRow(page, SUPERMARKET).getByText('regra', { exact: true });
+  await expect(badge).toBeVisible();
+
   const current = (await profile.textContent())?.trim();
   await profile.click();
   await page.getByRole('option').filter({ hasNotText: current ?? '' }).first().click();
-  // Categorias e selos da PF não valem para a empresa.
-  await expect(page.getByText('histórico', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('regra', { exact: true })).toHaveCount(0);
+  await suggestionsSettled(page);
+  // A regra é da PF: não vale para a empresa.
+  await expect(badge).toHaveCount(0);
 });
 
 test('inverter sinais', async ({ page }) => {
