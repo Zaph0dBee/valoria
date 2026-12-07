@@ -61,13 +61,14 @@ e empresas (PJ) separadas e consolidadas, com relatórios.
   Aplicativos (Uber/99), Lavagem; Terapia; Joias, Compras online, Dízimo/Oferta; Ração;
   Consórcios, Impostos, Acordos judiciais.
 
+- **Fatura de cartão (2026-12-07):** botão "Inverter sinais" na revisão da importação; a tela
+  sugere inverter quando >= 80% das linhas vêm como receita (`looksLikeCardBill`).
+
 ## Pendências
 
 - Testar um **cadastro novo** em produção (categorias criadas pelo banco) — pedir ao
   usuário permissão e um e-mail antes de criar conta.
 - Conferir no SQL Editor: `select count(*) from profiles where onboarded_at is null;` → esperado 0.
-- CSV de **fatura de cartão**: valor positivo é compra, mas entra como receita (o usuário
-  troca na revisão). Possível melhoria: botão "inverter sinais".
 - Pequenos problemas adiados do PF+PJ: empresa arquivada só com aportes some dos
   relatórios; erro da exportação salvo como .csv; `createCategory` não checa categoria
   arquivada; `createCompany` pode duplicar ao repetir; "Minhas empresas" aparece para

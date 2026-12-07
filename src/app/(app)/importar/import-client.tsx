@@ -20,7 +20,7 @@ import { decodeStatementText } from '@/lib/decode-text';
 import { importTransactions } from '@/actions/imports';
 import { suggestImport } from '@/actions/suggestions';
 import { createCategoryRule } from '@/actions/category-rules';
-import { applySuggestions, applyToSame, invertSigns, type ReviewRow } from '@/lib/import-review';
+import { applySuggestions, applyToSame, invertSigns, looksLikeCardBill, type ReviewRow } from '@/lib/import-review';
 import { formatDate, formatMoney, lancamentos } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { ProfileKind, TransactionKind } from '@/types/database';
@@ -326,7 +326,12 @@ export function ImportClient({
             </div>
           </Card>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {looksLikeCardBill(rows) && (
+              <p className="text-sm text-muted-foreground" role="status">
+                Quase tudo veio como receita. Se for fatura de cartão, as compras estão com o sinal trocado:
+              </p>
+            )}
             <Button variant="outline" size="sm" onClick={handleInvert} disabled={suggesting}>
               <ArrowUpDown className="h-4 w-4" />
               Inverter sinais

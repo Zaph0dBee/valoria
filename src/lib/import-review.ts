@@ -17,6 +17,13 @@ export type ReviewRow = ParsedRow & {
 
 const noLink = { recurring_rule_id: null, recurring_occurrence_date: null, conta: null } as const;
 
+/** Quase tudo entrou como receita: típico de fatura de cartão (compra vem positiva). */
+export function looksLikeCardBill(rows: Pick<ReviewRow, 'kind'>[]): boolean {
+  const flows = rows.filter((r) => r.kind === 'receita' || r.kind === 'despesa');
+  if (flows.length < 5) return false;
+  return flows.filter((r) => r.kind === 'receita').length / flows.length >= 0.8;
+}
+
 export function invertSigns(rows: ReviewRow[]): ReviewRow[] {
   return rows.map((r) => {
     if (r.kind === 'transferencia') return r;

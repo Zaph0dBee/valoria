@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applySuggestions, applyToSame, invertSigns, type ReviewRow } from './import-review';
+import { applySuggestions, applyToSame, invertSigns, looksLikeCardBill, type ReviewRow } from './import-review';
 
 const row = (over: Partial<ReviewRow> = {}): ReviewRow => ({
   occurred_on: '2026-12-01',
@@ -100,5 +100,13 @@ describe('subcategoria', () => {
   });
   it('inverter sinais limpa a subcategoria', () => {
     expect(invertSigns([row({ category_id: 'c', subcategory_id: 's' })])[0].subcategory_id).toBeNull();
+  });
+  it('fatura de cartão: avisa quando quase tudo é receita, e some depois de inverter', () => {
+    const fatura = Array.from({ length: 9 }, () => row({ kind: 'receita' })).concat(row({ kind: 'despesa' }));
+    expect(looksLikeCardBill(fatura)).toBe(true);
+    expect(looksLikeCardBill(invertSigns(fatura))).toBe(false);
+    expect(looksLikeCardBill(fatura.slice(0, 4))).toBe(false);
+    const extrato = [...Array(5)].map((_, i) => row({ kind: i < 3 ? 'receita' : 'despesa' }));
+    expect(looksLikeCardBill(extrato)).toBe(false);
   });
 });
