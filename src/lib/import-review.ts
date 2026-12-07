@@ -1,6 +1,6 @@
 import type { ParsedRow } from '@/actions/imports';
 import type { RowSuggestion } from '@/actions/suggestions';
-import { descriptionKey } from './description-key';
+import { descriptionKey, ruleHint } from './description-key';
 
 /** Linha da tela de revisão: ParsedRow + estado só da interface. */
 export type ReviewRow = ParsedRow & {
@@ -40,7 +40,7 @@ export function applyToSame(rows: ReviewRow[], index: number, category_id: strin
   const key = descriptionKey(rows[index].description);
   return rows.map((r, i) => {
     if (i === index) {
-      return { ...r, category_id, touched: true, origem: null, ruleText: category_id ? key : undefined };
+      return { ...r, category_id, touched: true, origem: null, ruleText: category_id ? ruleHint(rows[index].description) : undefined };
     }
     if (category_id && !r.touched && r.kind !== 'transferencia' && r.kind === rows[index].kind && descriptionKey(r.description) === key) {
       return { ...r, category_id, origem: null };

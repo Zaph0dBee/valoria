@@ -21,7 +21,7 @@ import { importTransactions } from '@/actions/imports';
 import { suggestImport } from '@/actions/suggestions';
 import { createCategoryRule } from '@/actions/category-rules';
 import { applySuggestions, applyToSame, invertSigns, type ReviewRow } from '@/lib/import-review';
-import { formatDate, formatMoney } from '@/lib/format';
+import { formatDate, formatMoney, lancamentos } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { ProfileKind, TransactionKind } from '@/types/database';
 import { profileLabel } from '@/lib/profile-selection';
@@ -111,7 +111,7 @@ export function ImportClient({
     setErrors(parsed.errors);
 
     if (parsed.rows.length > 0) {
-      toast({ title: `${parsed.rows.length} lançamentos reconhecidos` });
+      toast({ title: `${lancamentos(parsed.rows.length)} reconhecido${parsed.rows.length === 1 ? '' : 's'}` });
       void runSuggestions(profileId, initial);
     }
   }
@@ -201,7 +201,7 @@ export function ImportClient({
       });
     } else {
       toast({
-        title: `${res.count} lançamentos importados`,
+        title: `${lancamentos(res.count ?? 0)} importado${res.count === 1 ? '' : 's'}`,
         description: skipped > 0 ? `${skipped} já existiam e foram ignorados.` : undefined,
       });
     }
@@ -259,7 +259,7 @@ export function ImportClient({
                 <div>
                   <p className="font-medium">{filename}</p>
                   <p className="text-xs text-muted-foreground">
-                    {source.toUpperCase()} · {rows.length} lançamentos reconhecidos
+                    {source.toUpperCase()} · {lancamentos(rows.length)} reconhecido{rows.length === 1 ? '' : 's'}
                   </p>
                 </div>
               </div>
@@ -438,7 +438,7 @@ export function ImportClient({
                             value={r.ruleText}
                             onChange={(e) => updateRow(i, { ruleText: e.target.value })}
                             aria-label={`Trecho da regra: ${r.description}`}
-                            className="h-6 w-28 rounded border bg-background px-1"
+                            className="h-6 w-32 rounded border bg-background px-1"
                           />
                           <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => saveRule(i)}>
                             Criar regra

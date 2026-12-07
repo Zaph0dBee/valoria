@@ -87,9 +87,10 @@ export function calcSemaphore(
 ): SemaphoreLevel {
   if (pctOfIncome === 0) return 'neutro';
 
-  if (reference.baixoIsBad && pctOfIncome < reference.min) {
-    return 'atencao'; // pouco investimento = atenção
+  if (pctOfIncome < reference.min) {
+    return reference.baixoIsBad ? 'atencao' : 'baixo'; // pouco investimento = atenção
   }
+  if (reference.baixoIsBad) return 'ok'; // construção: quanto mais, melhor
 
   if (pctOfIncome <= reference.max) return 'ok';
   if (pctOfIncome <= reference.altoLimit) return 'atencao';
@@ -125,7 +126,7 @@ export const SEMAPHORE_STYLES: Record<SemaphoreLevel, {
     bg: 'bg-muted',
     text: 'text-muted-foreground',
     dot: 'bg-muted-foreground',
-    label: 'Abaixo da referência',
+    label: 'Abaixo da faixa',
   },
   neutro: {
     bg: 'bg-muted',
@@ -159,6 +160,9 @@ export function referenceMessage(
   }
   if (level === 'alto') {
     return `${groupLabel} representa ${pctStr}% da sua renda — acima da faixa de referência (${faixaStr}). Este é um bom ponto para observar de perto.`;
+  }
+  if (level === 'baixo') {
+    return `${groupLabel} representa ${pctStr}% da sua renda — abaixo da faixa de referência (${faixaStr}).`;
   }
   return `Sem dados suficientes para ${groupLabel} neste mês.`;
 }

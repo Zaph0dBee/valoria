@@ -135,12 +135,12 @@ test('mesmo CSV em perfis diferentes', async ({ page }) => {
   await page.goto('/importar');
   await switchProfile(page, 'Você (PF)');
   await importInto('Você (PF)');
-  await expect(page.getByText('1 lançamentos importados', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 lançamento importado', { exact: true })).toBeVisible();
 
   await page.goto('/importar');
   await switchProfile(page, COMPANY);
   await importInto(COMPANY);
-  await expect(page.getByText('1 lançamentos importados', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 lançamento importado', { exact: true })).toBeVisible();
 
   await importInto(COMPANY);
   await expect(page.getByText('Nada novo para importar', { exact: true })).toBeVisible();
@@ -258,7 +258,7 @@ test('mesma transferência nos dois extratos não duplica', async ({ page }) => 
   };
 
   await importTransfer(COMPANY, 'Você (PF)', `05/01/2026;${out};-3.000,00`, out);
-  await expect(page.getByText('1 lançamentos importados', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 lançamento importado', { exact: true })).toBeVisible();
 
   await importTransfer('Você (PF)', COMPANY, `07/01/2026;${incoming};3.000,00`, incoming);
   await expect(page.getByText('Nada novo para importar', { exact: true })).toBeVisible();

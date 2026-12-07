@@ -102,7 +102,7 @@ test('conta prevista casa com o extrato', async ({ page }) => {
   }
   await expect(reviewRow(page, ELECTRIC).getByText(`Conta: ${BILL}`)).toBeVisible();
   await page.getByRole('button', { name: 'Importar 1' }).click();
-  await expect(page.getByText('1 lançamentos importados', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 lançamento importado', { exact: true })).toBeVisible();
 
   await page.goto('/contas?y=2026&m=11');
   await expect(billCard(page, BILL)).toContainText('Paga');

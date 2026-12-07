@@ -61,7 +61,7 @@ test('importar o mesmo CSV duas vezes não duplica lançamentos', async ({ page 
   // Arquivo em Windows-1252: o cabeçalho "Descrição" precisa ser reconhecido.
   await expect(page.getByText(description)).toBeVisible();
   await page.getByRole('button', { name: 'Importar 1' }).click();
-  await expect(page.getByText('1 lançamentos importados', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 lançamento importado', { exact: true })).toBeVisible();
 
   await page.goto('/importar');
   await page.locator('input[type=file]').setInputFiles(file);

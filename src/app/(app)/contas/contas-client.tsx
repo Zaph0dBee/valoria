@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toaster';
 import {
   createPlannedBill,
@@ -64,8 +65,6 @@ const STATUS_CLASS: Record<BillStatus, string> = {
   atrasada: 'text-destructive',
   a_vencer: 'text-muted-foreground',
 };
-const selectClass =
-  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring';
 
 export function ContasClient({
   rows,
@@ -258,6 +257,9 @@ function BillFormDialog({
   const [profileId, setProfileId] = React.useState(bill?.profile_id ?? profiles[0]?.id ?? '');
   const [kind, setKind] = React.useState<'despesa' | 'receita'>(bill?.kind ?? 'despesa');
   const cats = categories.filter((c) => c.profile_id === profileId && c.kind === kind);
+  const [categoryId, setCategoryId] = React.useState(
+    cats.some((c) => c.id === bill?.category_id) ? (bill?.category_id ?? '') : '',
+  );
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -278,7 +280,7 @@ function BillFormDialog({
       amount,
       day_of_month: Number(fd.get('day_of_month')),
       starts_on: `${month}-01`,
-      category_id: String(fd.get('category_id') ?? '') || null,
+      category_id: categoryId || null,
       subcategory_id: null,
     };
     setLoading(true);
@@ -312,9 +314,12 @@ function BillFormDialog({
           {profiles.length > 1 && !bill && (
             <div className="space-y-2">
               <Label htmlFor="profile">Perfil</Label>
-              <select id="profile" className={selectClass} value={profileId} onChange={(e) => setProfileId(e.target.value)}>
-                {profiles.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-              </select>
+              <Select value={profileId} onValueChange={(v) => { setProfileId(v); setCategoryId(''); }}>
+                <SelectTrigger id="profile"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {profiles.map((p) => <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
           )}
           <div className="space-y-2">
@@ -324,10 +329,13 @@ function BillFormDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label htmlFor="kind">Tipo</Label>
-              <select id="kind" className={selectClass} value={kind} onChange={(e) => setKind(e.target.value as 'despesa' | 'receita')}>
-                <option value="despesa">Despesa</option>
-                <option value="receita">Receita</option>
-              </select>
+              <Select value={kind} onValueChange={(v) => { setKind(v as 'despesa' | 'receita'); setCategoryId(''); }}>
+                <SelectTrigger id="kind"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="despesa">Despesa</SelectItem>
+                  <SelectItem value="receita">Receita</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label htmlFor="amount">Valor (R$)</Label>
@@ -346,16 +354,13 @@ function BillFormDialog({
           </div>
           <div className="space-y-2">
             <Label htmlFor="category_id">Categoria</Label>
-            <select
-              id="category_id"
-              name="category_id"
-              key={`${profileId}-${kind}`}
-              className={selectClass}
-              defaultValue={cats.some((c) => c.id === bill?.category_id) ? (bill?.category_id ?? '') : ''}
-            >
-              <option value="">Sem categoria</option>
-              {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <Select value={categoryId || 'none'} onValueChange={(v) => setCategoryId(v === 'none' ? '' : v)}>
+              <SelectTrigger id="category_id"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Sem categoria</SelectItem>
+                {cats.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
