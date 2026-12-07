@@ -55,11 +55,16 @@ export async function deleteRulesContaining(page: Page, text: string) {
 export async function deleteBillsContaining(page: Page, text: string) {
   acceptDialogs(page);
   await page.goto('/contas?y=2026&m=11');
+  // A lista precisa estar pronta antes de contar (count() não espera).
+  await expect(page.getByRole('heading', { name: 'Contas fixas' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
   const menus = page.getByRole('button', { name: new RegExp(`^Ações de .*${escapeRegex(text)}`) });
   while ((await menus.count()) > 0) {
     const before = await menus.count();
     await menus.first().click();
     await page.getByRole('menuitem', { name: 'Excluir' }).click();
+    // Com o menu aberto o resto da página fica oculto (aria-hidden) e a contagem daria 0 cedo demais.
+    await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(menus).toHaveCount(before - 1);
   }
 }

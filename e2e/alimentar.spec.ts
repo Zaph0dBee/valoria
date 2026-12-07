@@ -10,7 +10,6 @@ import {
 const FIXTURE = path.join(__dirname, 'fixtures', 'extrato-br.csv');
 const SUPERMARKET = 'SUPERMERCADO EXEMPLO (teste)';
 const ELECTRIC = 'CONTA DE LUZ (teste)';
-const BILL = `Conta e2e-${RUN_ID}`;
 
 // Limpeza garantida, mesmo se o teste falhar no meio.
 test.afterEach(async ({ page }, testInfo) => {
@@ -93,6 +92,7 @@ test('inverter sinais', async ({ page }) => {
 });
 
 test('conta prevista casa com o extrato', async ({ page }) => {
+  const BILL = `Conta luz ${RUN_ID}`;
   await createBill(page, BILL, '1.234,56', '10');
 
   await uploadFixture(page);
@@ -109,6 +109,7 @@ test('conta prevista casa com o extrato', async ({ page }) => {
 });
 
 test('marcar como paga à mão e desligar', async ({ page }) => {
+  const BILL = `Conta manual ${RUN_ID}`;
   await createBill(page, BILL, '87,65', '20');
   await expect(billCard(page, BILL)).toContainText('Atrasada');
 
