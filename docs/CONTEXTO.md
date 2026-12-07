@@ -64,6 +64,12 @@ e empresas (PJ) separadas e consolidadas, com relatórios.
 - **Fatura de cartão (2026-12-07):** botão "Inverter sinais" na revisão da importação; a tela
   sugere inverter quando >= 80% das linhas vêm como receita (`looksLikeCardBill`).
 
+- **Fora do resultado (2026-12-07):** `categories.exclude_from_result` (receita/despesa). Sai de
+  receita/despesa/resultado no resumo mensal, NCE e gráfico por categoria; o saldo continua somando.
+  Migration `20261207200000_exclude_from_result.sql` (aplicada na VPS), teste `supabase/tests/exclude_from_result.test.sql`.
+  Testes SQL: rodar cada arquivo dentro de `begin; ... rollback;` como `supabase_admin`;
+  `phase1_financial_profiles` falha desde que existem lançamentos em PJ (supõe tudo no PF).
+
 ## Pendências
 
 - Testar um **cadastro novo** em produção (categorias criadas pelo banco) — pedir ao
