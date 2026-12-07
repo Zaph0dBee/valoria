@@ -42,6 +42,12 @@ export function monthKey(isoDate: string): string {
   return isoDate.slice(0, 7);
 }
 
+/** Último dia do mês de uma data ISO. */
+export function monthEnd(isoDate: string): string {
+  const last = new Date(Date.UTC(Number(isoDate.slice(0, 4)), Number(isoDate.slice(5, 7)), 0)).getUTCDate();
+  return `${monthKey(isoDate)}-${pad(last)}`;
+}
+
 /** Data da conta no mês (month 1–12), limitada ao último dia; null antes do mês de starts_on. */
 export function occurrenceDate(
   rule: Pick<BillRule, 'day_of_month' | 'starts_on'>,

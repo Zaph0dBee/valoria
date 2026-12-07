@@ -1,0 +1,60 @@
+import type { ParsedRow } from '@/actions/imports';
+import type { RowSuggestion } from '@/actions/suggestions';
+import { descriptionKey } from './description-key';
+
+/** Linha da tela de revisão: ParsedRow + estado só da interface. */
+export type ReviewRow = ParsedRow & {
+  /** A pessoa escolheu a categoria: sugestões não sobrescrevem. */
+  touched?: boolean;
+  origem?: 'regra' | 'historico' | null;
+  /** Conta prevista encontrada; o vínculo vale enquanto recurring_rule_id estiver preenchido. */
+  conta?: { rule_id: string; name: string; occurrence_date: string } | null;
+  /** Texto do campo "Sempre usar…"; undefined = oculto. */
+  ruleText?: string;
+};
+
+const noLink = { recurring_rule_id: null, recurring_occurrence_date: null, conta: null } as const;
+
+export function invertSigns(rows: ReviewRow[]): ReviewRow[] {
+  return rows.map((r) => {
+    if (r.kind === 'transferencia') return r;
+    const flip = r.kind === 'receita' || r.kind === 'despesa';
+    return {
+      ...r,
+      kind: flip ? (r.kind === 'receita' ? 'despesa' : 'receita') : r.kind,
+      direction: r.direction === 'in' ? 'out' : 'in',
+      category_id: null,
+      touched: false,
+      origem: null,
+      ruleText: undefined,
+      ...noLink,
+    };
+  });
+}
+
+/** Escolha manual na linha `index`; as não tocadas com mesmo tipo e chave recebem a mesma categoria. */
+export function applyToSame(rows: ReviewRow[], index: number, category_id: string | null): ReviewRow[] {
+  const key = descriptionKey(rows[index].description);
+  return rows.map((r, i) => {
+    if (i === index) {
+      return { ...r, category_id, touched: true, origem: null, ruleText: category_id ? key : undefined };
+    }
+    if (category_id && !r.touched && r.kind !== 'transferencia' && r.kind === rows[index].kind && descriptionKey(r.description) === key) {
+      return { ...r, category_id, origem: null };
+    }
+    return r;
+  });
+}
+
+export function applySuggestions(rows: ReviewRow[], suggestions: RowSuggestion[]): ReviewRow[] {
+  return rows.map((r, i) => {
+    const s = suggestions[i];
+    if (!s || r.kind === 'transferencia') return r;
+    const next: ReviewRow = s.conta
+      ? { ...r, recurring_rule_id: s.conta.rule_id, recurring_occurrence_date: s.conta.occurrence_date, conta: { rule_id: s.conta.rule_id, name: s.conta.name, occurrence_date: s.conta.occurrence_date } }
+      : { ...r, ...noLink };
+    if (r.touched) return next;
+    const category_id = s.category_id ?? s.conta?.category_id ?? null;
+    return { ...next, category_id, origem: s.category_id ? s.origem : null };
+  });
+}

@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import type { TransactionKind, TransferReason } from '@/types/database';
 import { splitDuplicates, type DedupeRow } from '@/lib/import-dedupe';
 import { matchExistingTransfers, resolveTransferRow } from '@/lib/transfers';
+import { monthEnd, monthKey, occurrenceDate } from '@/lib/planned-bills';
 
 export type ParsedRow = {
   occurred_on: string;
@@ -18,9 +19,13 @@ export type ParsedRow = {
   /** Para transferências: o OUTRO perfil (origem se entrada, destino se saída). */
   transfer_profile_id?: string | null;
   transfer_reason?: TransferReason | null;
+  /** Conta prevista paga por esta linha (os dois campos juntos ou nenhum). */
+  recurring_rule_id?: string | null;
+  recurring_occurrence_date?: string | null;
 };
 
-const ParsedRowSchema = z.object({
+const ParsedRowSchema = z
+  .object({
   occurred_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   amount: z.coerce.number().finite().positive(),
   kind: z.enum(['receita', 'despesa', 'reserva', 'transferencia']),
@@ -29,7 +34,10 @@ const ParsedRowSchema = z.object({
   direction: z.enum(['in', 'out']).optional(),
   transfer_profile_id: z.string().uuid().nullable().optional(),
   transfer_reason: z.enum(['pro_labore', 'lucros', 'aporte_capital', 'outro']).nullable().optional(),
-});
+  recurring_rule_id: z.string().uuid().nullable().optional(),
+  recurring_occurrence_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  })
+  .refine((r) => !r.recurring_rule_id === !r.recurring_occurrence_date);
 
 const ImportSchema = z.object({
   profile_id: z.string().uuid(),
@@ -92,6 +100,55 @@ export async function importTransactions(input: {
       return {
         error: `A categoria de "${mismatch.description}" não corresponde ao tipo do lançamento`,
       };
+    }
+  }
+
+  // Contas previstas: valida cada vínculo (a conta é do usuário e do perfil, ativa, do mesmo tipo,
+  // a data é a ocorrência do mês e o mês ainda não está pago).
+  const linked = parsed.data.rows.filter((row) => row.recurring_rule_id);
+  const billCategory = new Map<string, { category_id: string | null; subcategory_id: string | null }>();
+  if (linked.length) {
+    if (linked.some((row) => row.kind === 'transferencia')) {
+      return { error: 'Transferência não pode pagar conta prevista' };
+    }
+    const ruleIds = [...new Set(linked.map((row) => row.recurring_rule_id!))];
+    const occDates = linked.map((row) => row.recurring_occurrence_date!).sort();
+    const [billsRes, paidRes] = await Promise.all([
+      supabase
+        .from('recurring_transactions')
+        .select('id, name, kind, day_of_month, starts_on, category_id, subcategory_id')
+        .eq('user_id', user.id)
+        .eq('profile_id', parsed.data.profile_id)
+        .eq('active', true)
+        .in('id', ruleIds),
+      supabase
+        .from('transactions')
+        .select('recurring_rule_id, recurring_occurrence_date')
+        .eq('user_id', user.id)
+        .in('recurring_rule_id', ruleIds)
+        .gte('recurring_occurrence_date', `${monthKey(occDates[0])}-01`)
+        .lte('recurring_occurrence_date', monthEnd(occDates[occDates.length - 1])),
+    ]);
+    if (billsRes.error) return { error: billsRes.error.message };
+    if (paidRes.error) return { error: paidRes.error.message };
+    const bills = new Map((billsRes.data ?? []).map((b) => [b.id, b]));
+    const paid = new Set((paidRes.data ?? []).map((t) => `${t.recurring_rule_id}|${monthKey(t.recurring_occurrence_date!)}`));
+    const seen = new Set<string>();
+    for (const row of linked) {
+      const bill = bills.get(row.recurring_rule_id!);
+      const date = row.recurring_occurrence_date!;
+      if (!bill || !bill.day_of_month || bill.kind !== row.kind) {
+        return { error: `"${row.description}": conta prevista inválida para este lançamento` };
+      }
+      if (occurrenceDate({ day_of_month: bill.day_of_month, starts_on: bill.starts_on }, Number(date.slice(0, 4)), Number(date.slice(5, 7))) !== date) {
+        return { error: `"${row.description}": data da conta ${bill.name} inválida` };
+      }
+      const key = `${bill.id}|${monthKey(date)}`;
+      if (paid.has(key) || seen.has(key)) {
+        return { error: `"${row.description}": a conta ${bill.name} já está paga neste mês` };
+      }
+      seen.add(key);
+      billCategory.set(bill.id, { category_id: bill.category_id, subcategory_id: bill.subcategory_id });
     }
   }
 
@@ -215,7 +272,12 @@ export async function importTransactions(input: {
       amount: row.amount,
       kind: row.kind,
       description: row.description,
-      category_id: row.category_id ?? null,
+      category_id: row.category_id ?? billCategory.get(row.recurring_rule_id ?? '')?.category_id ?? null,
+      subcategory_id: row.category_id
+        ? null
+        : billCategory.get(row.recurring_rule_id ?? '')?.subcategory_id ?? null,
+      recurring_rule_id: row.recurring_rule_id ?? null,
+      recurring_occurrence_date: row.recurring_occurrence_date ?? null,
       counterpart_profile_id: null as string | null,
       transfer_reason: null as TransferReason | null,
       source: parsed.data.source,
@@ -229,6 +291,9 @@ export async function importTransactions(input: {
       kind: 'transferencia' as const,
       description: t.description,
       category_id: null,
+      subcategory_id: null,
+      recurring_rule_id: null,
+      recurring_occurrence_date: null,
       counterpart_profile_id: t.counterpart_profile_id,
       transfer_reason: t.transfer_reason,
       source: parsed.data.source,
@@ -244,7 +309,13 @@ export async function importTransactions(input: {
       .update({ status: 'failed', error_message: txErr.message })
       .eq('id', imp.id)
       .eq('user_id', user.id);
-    return { error: txErr.message };
+    // 23505 = índice "uma ocorrência por conta por mês" (outra aba/importação pagou no meio do caminho).
+    return {
+      error:
+        txErr.code === '23505' && txErr.message.includes('uq_transactions_recurring_month')
+          ? 'Uma das contas previstas já foi paga neste mês. Atualize a página e revise as linhas.'
+          : txErr.message,
+    };
   }
 
   const { error: finishError } = await supabase

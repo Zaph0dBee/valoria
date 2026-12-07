@@ -14,6 +14,7 @@ import {
   MATCH_DAYS_AFTER,
   MATCH_DAYS_BEFORE,
   matchPlanned,
+  monthEnd,
   monthKey,
   occurrencesBetween,
   type BillRule,
@@ -178,8 +179,9 @@ export async function suggestImport(input: {
       .eq('user_id', auth.userId)
       .eq('profile_id', profile_id)
       .not('recurring_rule_id', 'is', null)
-      .gte('recurring_occurrence_date', shiftDays(minDate, -10))
-      .lte('recurring_occurrence_date', shiftDays(maxDate, 5)),
+      // "Paga" é por mês: busca os meses inteiros das ocorrências possíveis.
+      .gte('recurring_occurrence_date', `${monthKey(shiftDays(minDate, -10))}-01`)
+      .lte('recurring_occurrence_date', monthEnd(shiftDays(maxDate, 5))),
   ]);
   if ('error' in loaded) return { error: loaded.error };
   if (billsRes.error) return { error: billsRes.error.message };
@@ -202,16 +204,13 @@ export async function suggestImport(input: {
   );
 
   // Transferência não entra no encontro; os índices voltam para a lista original.
-  const candidateIdx = rows.flatMap((r, i) => (r.kind === 'transferencia' ? [] : [i]));
-  const matched = matchPlanned(
-    candidateIdx.map((i) => rows[i]),
-    occurrences,
-    paidMonths,
-  );
+  const candidates = rows.filter((r) => r.kind !== 'transferencia');
+  const matched = matchPlanned(candidates, occurrences, paidMonths);
 
-  const suggestions = rows.map((row, i): RowSuggestion => {
+  let c = 0; // posição entre os candidatos
+  const suggestions = rows.map((row): RowSuggestion => {
     const s = loaded.suggest(row);
-    const o = matched.get(candidateIdx.indexOf(i));
+    const o = row.kind === 'transferencia' ? undefined : matched.get(c++);
     return {
       category_id: s?.category_id ?? null,
       subcategory_id: s?.subcategory_id ?? null,
