@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import {
+  billStatus,
+  defaultPaidDate,
+  matchPlanned,
+  monthKey,
+  occurrenceDate,
+  occurrencesBetween,
+  rankLinkCandidates,
+  type BillRule,
+  type Occurrence,
+} from './planned-bills';
+
+const rule = (o: Partial<BillRule> = {}): BillRule => ({
+  id: 'r1',
+  name: 'Aluguel',
+  kind: 'despesa',
+  amount: 1500,
+  day_of_month: 5,
+  starts_on: '2026-01-01',
+  active: true,
+  category_id: null,
+  subcategory_id: null,
+  ...o,
+});
+
+const occ = (o: Partial<Occurrence> = {}): Occurrence => ({
+  rule_id: 'r1',
+  name: 'Aluguel',
+  kind: 'despesa',
+  amount: 1500,
+  date: '2026-12-05',
+  category_id: null,
+  subcategory_id: null,
+  ...o,
+});
+
+const row = (occurred_on: string, amount: number, kind: 'receita' | 'despesa' = 'despesa') => ({
+  occurred_on,
+  amount,
+  kind,
+});
+
+describe('occurrenceDate', () => {
+  it('limita ao último dia do mês', () => {
+    expect(occurrenceDate({ day_of_month: 31, starts_on: '2026-01-01' }, 2026, 2)).toBe('2026-02-28');
+    expect(occurrenceDate({ day_of_month: 31, starts_on: '2026-01-01' }, 2028, 2)).toBe('2028-02-29');
+  });
+  it('só a partir do mês de starts_on', () => {
+    const r = { day_of_month: 5, starts_on: '2026-12-01' };
+    expect(occurrenceDate(r, 2026, 11)).toBeNull();
+    expect(occurrenceDate(r, 2026, 12)).toBe('2026-12-05');
+  });
+});
+
+describe('occurrencesBetween', () => {
+  it('ignora inativas', () => {
+    expect(occurrencesBetween([rule({ active: false })], '2026-12-01', '2026-12-31')).toEqual([]);
+  });
+  it('cobre dois meses', () => {
+    const out = occurrencesBetween(
+      [rule({ id: 'a', day_of_month: 1 }), rule({ id: 'b', day_of_month: 28 })],
+      '2026-11-25',
+      '2026-12-10',
+    );
+    expect(out.map((o) => `${o.rule_id}@${o.date}`).sort()).toEqual(['a@2026-12-01', 'b@2026-11-28']);
+  });
+});
+
+describe('monthKey / billStatus', () => {
+  it('monthKey', () => expect(monthKey('2026-12-05')).toBe('2026-12'));
+  it('status', () => {
+    expect(billStatus('2026-12-05', false, '2026-12-06')).toBe('atrasada');
+    expect(billStatus('2026-12-06', false, '2026-12-06')).toBe('a_vencer');
+    expect(billStatus('2026-12-05', true, '2026-12-06')).toBe('paga');
+  });
+});
+
+describe('matchPlanned', () => {
+  const m = (rows: ReturnType<typeof row>[], occs = [occ()], paid = new Set<string>()) =>
+    matchPlanned(rows, occs, paid);
+
+  it('valor dentro de 15%', () => {
+    expect(m([row('2026-12-07', 1500)]).size).toBe(1);
+    expect(m([row('2026-12-07', 1725)]).size).toBe(1);
+    expect(m([row('2026-12-07', 1726)]).size).toBe(0);
+  });
+  it('janela de datas', () => {
+    expect(m([row('2026-11-30', 1500)]).size).toBe(1);
+    expect(m([row('2026-11-29', 1500)]).size).toBe(0);
+    expect(m([row('2026-12-15', 1500)]).size).toBe(1);
+    expect(m([row('2026-12-16', 1500)]).size).toBe(0);
+  });
+  it('tipo diferente não casa', () => {
+    expect(m([row('2026-12-07', 1500, 'receita')]).size).toBe(0);
+  });
+  it('uma ocorrência por linha', () => {
+    const res = m([row('2026-12-06', 1500), row('2026-12-05', 1490)]);
+    expect([...res.keys()]).toEqual([0]);
+  });
+  it('duas contas e uma linha: valor mais próximo', () => {
+    const a = occ({ rule_id: 'a', amount: 1500 });
+    const b = occ({ rule_id: 'b', amount: 1400 });
+    const res = m([row('2026-12-05', 1410)], [a, b]);
+    expect(res.get(0)?.rule_id).toBe('b');
+  });
+  it('mês já pago não casa', () => {
+    expect(m([row('2026-12-07', 1500)], [occ()], new Set(['r1|2026-12'])).size).toBe(0);
+  });
+});
+
+describe('rankLinkCandidates', () => {
+  it('exclui >31 dias e ordena por valor', () => {
+    const txs = [
+      { id: 'far', occurred_on: '2027-01-06', amount: 1500 },
+      { id: 'b', occurred_on: '2026-12-05', amount: 1300 },
+      { id: 'a', occurred_on: '2026-12-05', amount: 1490 },
+    ];
+    expect(rankLinkCandidates(txs, { date: '2026-12-05', amount: 1500 }).map((t) => t.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('defaultPaidDate', () => {
+  it('hoje se perto, senão o vencimento', () => {
+    expect(defaultPaidDate('2026-10-05', '2026-12-06')).toBe('2026-10-05');
+    expect(defaultPaidDate('2026-11-20', '2026-12-06')).toBe('2026-12-06');
+  });
+});
