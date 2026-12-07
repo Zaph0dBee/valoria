@@ -156,6 +156,7 @@ export function ImportClient({
               recurring_rule_id: null,
               recurring_occurrence_date: null,
               conta: null,
+              contaDismissed: false,
               transfer_profile_id: kind === 'transferencia' ? r.transfer_profile_id ?? null : null,
               transfer_reason: kind === 'transferencia' ? r.transfer_reason ?? null : null,
             }
@@ -171,11 +172,12 @@ export function ImportClient({
   const otherProfiles = profiles.filter((p) => p.id !== profileId);
 
   function removeRow(index: number) {
+    const inFlight = suggesting;
     suggestToken.current++; // índices mudam: descarta sugestão em andamento
     setSuggesting(false);
     const next = rows.filter((_, i) => i !== index);
     setRows(next);
-    void runSuggestions(profileId, next); // refaz as sugestões com os índices novos
+    if (inFlight) void runSuggestions(profileId, next); // só refaz se havia pedido em andamento; as sugestões já aplicadas continuam valendo
   }
 
   async function handleSave() {
@@ -277,6 +279,7 @@ export function ImportClient({
                         recurring_rule_id: null,
                         recurring_occurrence_date: null,
                         conta: null,
+                        contaDismissed: false,
                         kind: toCompany && r.kind === 'reserva' ? 'despesa' : r.kind,
                       }));
                       setRows(next);
@@ -345,6 +348,7 @@ export function ImportClient({
                               updateRow(i, {
                                 recurring_rule_id: e.target.checked ? r.conta!.rule_id : null,
                                 recurring_occurrence_date: e.target.checked ? r.conta!.occurrence_date : null,
+                                contaDismissed: !e.target.checked,
                               })
                             }
                           />

@@ -9,6 +9,8 @@ export type ReviewRow = ParsedRow & {
   origem?: 'regra' | 'historico' | null;
   /** Conta prevista encontrada; o vínculo vale enquanto recurring_rule_id estiver preenchido. */
   conta?: { rule_id: string; name: string; occurrence_date: string } | null;
+  /** A pessoa desmarcou o vínculo com a conta: sugestões novas não re-marcam. */
+  contaDismissed?: boolean;
   /** Texto do campo "Sempre usar…"; undefined = oculto. */
   ruleText?: string;
 };
@@ -27,6 +29,7 @@ export function invertSigns(rows: ReviewRow[]): ReviewRow[] {
       touched: false,
       origem: null,
       ruleText: undefined,
+      contaDismissed: false,
       ...noLink,
     };
   });
@@ -51,7 +54,11 @@ export function applySuggestions(rows: ReviewRow[], suggestions: RowSuggestion[]
   return rows.map((r, i) => {
     const s = suggestions[i];
     if (!s || r.kind === 'transferencia' || (sent && sent[i]?.kind !== r.kind)) return r;
-    const next: ReviewRow = s.conta
+    // Vínculo desmarcado, ou mantido numa linha tocada, é decisão da pessoa: não mexe.
+    const keepLink = r.contaDismissed || (r.touched && r.recurring_rule_id);
+    const next: ReviewRow = keepLink
+      ? r
+      : s.conta
       ? { ...r, recurring_rule_id: s.conta.rule_id, recurring_occurrence_date: s.conta.occurrence_date, conta: { rule_id: s.conta.rule_id, name: s.conta.name, occurrence_date: s.conta.occurrence_date } }
       : { ...r, ...noLink };
     if (r.touched) return next;

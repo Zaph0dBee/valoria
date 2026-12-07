@@ -52,6 +52,20 @@ describe('applySuggestions', () => {
     expect(out[2].category_id ?? null).toBeNull();
   });
 
+  it('não re-marca conta que a pessoa desmarcou', () => {
+    const conta = { rule_id: 'r', name: 'Luz', occurrence_date: '2026-12-05' };
+    const sug = { category_id: null, subcategory_id: null, origem: null, conta: { ...conta, category_id: 'c' } };
+    const [dismissed, keptTouched] = applySuggestions(
+      [
+        row({ conta, contaDismissed: true, recurring_rule_id: null, recurring_occurrence_date: null }),
+        row({ touched: true, conta, recurring_rule_id: 'r', recurring_occurrence_date: '2026-12-05' }),
+      ],
+      [sug, { ...sug, conta: { ...sug.conta, rule_id: 'outra' } }],
+    );
+    expect(dismissed.recurring_rule_id ?? null).toBeNull();
+    expect(keptTouched.recurring_rule_id).toBe('r');
+  });
+
   it('sem sugestão de categoria usa a da conta', () => {
     const [r] = applySuggestions([row()], [
       { category_id: null, subcategory_id: null, origem: null, conta: { rule_id: 'r', name: 'Luz', occurrence_date: '2026-12-05', category_id: 'c' } },
