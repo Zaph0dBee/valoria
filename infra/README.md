@@ -10,7 +10,7 @@ Nenhum segredo neste arquivo.
 | App (futuro) | `https://app-valoria.srv.arvanolix.tech` |
 | Segredos (VPS) | `~/segredos/valoria-supabase.env` (modo 600) |
 | Supabase (Studio) | `Valoria Financas - Prod` |
-| Branch de deploy | `main` (a `vps` foi juntada na `main` em 2026-12-07 e apagada) |
+| Branch de deploy | `main` (a `vps` foi juntada na `main` em 2026-12-07 e apagada); autodeploy pela `main` verificado nos dois servicos |
 
 ## O que e
 Supabase proprio (Postgres 17 + Auth, REST, Realtime, Storage, Meta, Studio, gateway) em
