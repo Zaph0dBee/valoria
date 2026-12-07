@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { validateBillLink, writeError } from '@/lib/bill-link';
-import { LINK_MAX_DAYS, rankLinkCandidates } from '@/lib/planned-bills';
+import { isMonthStart, LINK_MAX_DAYS, rankLinkCandidates } from '@/lib/planned-bills';
 
 const IdSchema = z.string().uuid();
 const DateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida');
@@ -15,7 +15,7 @@ const BillSchema = z.object({
   kind: z.enum(['despesa', 'receita']),
   amount: z.coerce.number().finite().positive(),
   day_of_month: z.coerce.number().int().min(1).max(31),
-  starts_on: DateSchema,
+  starts_on: z.string().refine(isMonthStart, 'Início inválido: use mês e ano (AAAA-MM)'),
   category_id: IdSchema.nullable().optional(),
   subcategory_id: IdSchema.nullable().optional(),
 });
@@ -201,7 +201,8 @@ export async function listLinkCandidates(input: { rule_id: string; occurrence_da
     .is('recurring_rule_id', null)
     .gte('occurred_on', shift(-LINK_MAX_DAYS))
     .lte('occurred_on', shift(LINK_MAX_DAYS))
-    .limit(200);
+    .order('occurred_on')
+    .limit(2000);
   if (error) return { error: error.message };
 
   const candidates = rankLinkCandidates(
@@ -246,15 +247,18 @@ export async function linkTransactionToBill(input: {
   );
   if (linkError) return { error: linkError };
 
-  const { error } = await supabase
+  const { data: updated, error } = await supabase
     .from('transactions')
     .update({
       recurring_rule_id: parsed.data.rule_id,
       recurring_occurrence_date: parsed.data.occurrence_date,
     })
     .eq('id', parsed.data.transaction_id)
-    .eq('user_id', user.id);
+    .eq('user_id', user.id)
+    .is('recurring_rule_id', null) // evita mover um vínculo feito por outra aba
+    .select('id');
   if (error) return { error: writeError(error) };
+  if (!updated?.length) return { error: 'Este lançamento já está ligado a uma conta' };
   refresh();
   revalidatePath('/dashboard');
   return { ok: true as const };

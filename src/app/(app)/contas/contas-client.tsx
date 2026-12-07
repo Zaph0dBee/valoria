@@ -33,7 +33,7 @@ import {
 } from '@/actions/planned-bills';
 import { formatDate, formatMoney } from '@/lib/format';
 import { formatMoneyInput, parseMoney } from '@/lib/money';
-import type { BillStatus } from '@/lib/planned-bills';
+import { isMonthStart, type BillStatus } from '@/lib/planned-bills';
 
 export type BillItem = {
   id: string;
@@ -267,20 +267,31 @@ function BillFormDialog({
       toast({ variant: 'destructive', title: 'Erro', description: 'Valor inválido' });
       return;
     }
+    const month = String(fd.get('starts_on') ?? '');
+    if (!isMonthStart(`${month}-01`)) {
+      toast({ variant: 'destructive', title: 'Erro', description: 'Início inválido: use mês e ano (AAAA-MM)' });
+      return;
+    }
     const fields = {
       name: String(fd.get('name') ?? ''),
       kind,
       amount,
       day_of_month: Number(fd.get('day_of_month')),
-      starts_on: `${String(fd.get('starts_on'))}-01`,
+      starts_on: `${month}-01`,
       category_id: String(fd.get('category_id') ?? '') || null,
       subcategory_id: null,
     };
     setLoading(true);
-    const res = bill
-      ? await updatePlannedBill(bill.id, fields)
-      : await createPlannedBill({ profile_id: profileId, ...fields });
-    setLoading(false);
+    let res;
+    try {
+      res = bill
+        ? await updatePlannedBill(bill.id, fields)
+        : await createPlannedBill({ profile_id: profileId, ...fields });
+    } catch {
+      res = { error: 'Não foi possível salvar. Tente novamente.' };
+    } finally {
+      setLoading(false);
+    }
     if (res.error) {
       toast({ variant: 'destructive', title: 'Erro', description: res.error });
       return;
@@ -330,7 +341,7 @@ function BillFormDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="starts_on">Começa em</Label>
-              <Input id="starts_on" name="starts_on" type="month" defaultValue={bill ? bill.starts_on.slice(0, 7) : currentMonthValue} required />
+              <Input id="starts_on" name="starts_on" type="month" placeholder="AAAA-MM" pattern="\d{4}-\d{2}" defaultValue={bill ? bill.starts_on.slice(0, 7) : currentMonthValue} required />
             </div>
           </div>
           <div className="space-y-2">
@@ -368,21 +379,33 @@ function LinkDialog({ row, onClose }: { row: Row | null; onClose: () => void }) 
     if (!ruleId || !date) return;
     let cancelled = false;
     setCandidates(null);
-    listLinkCandidates({ rule_id: ruleId, occurrence_date: date }).then((res) => {
-      if (cancelled) return;
-      if ('error' in res && res.error) {
-        toast({ variant: 'destructive', title: 'Erro', description: res.error });
+    listLinkCandidates({ rule_id: ruleId, occurrence_date: date })
+      .then((res) => {
+        if (cancelled) return;
+        if ('error' in res && res.error) {
+          toast({ variant: 'destructive', title: 'Erro', description: res.error });
+          setCandidates([]);
+        } else setCandidates(res.candidates ?? []);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        toast({ variant: 'destructive', title: 'Erro', description: 'Não foi possível buscar os lançamentos' });
         setCandidates([]);
-      } else setCandidates(res.candidates ?? []);
-    });
+      });
     return () => { cancelled = true; };
   }, [ruleId, date, toast]);
 
   async function link(transactionId: string) {
     if (!ruleId || !date) return;
     setBusy(true);
-    const res = await linkTransactionToBill({ transaction_id: transactionId, rule_id: ruleId, occurrence_date: date });
-    setBusy(false);
+    let res;
+    try {
+      res = await linkTransactionToBill({ transaction_id: transactionId, rule_id: ruleId, occurrence_date: date });
+    } catch {
+      res = { error: 'Não foi possível ligar o lançamento. Tente novamente.' };
+    } finally {
+      setBusy(false);
+    }
     if (res.error) {
       toast({ variant: 'destructive', title: 'Erro', description: res.error });
       return;

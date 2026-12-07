@@ -150,3 +150,8 @@ export function rankLinkCandidates<T extends { id: string; occurred_on: string; 
 export function defaultPaidDate(occurrence: string, today: string): string {
   return Math.abs(dayNumber(today) - dayNumber(occurrence)) <= LINK_MAX_DAYS ? today : occurrence;
 }
+
+/** YYYY-MM-01 com mês de 01 a 12. */
+export function isMonthStart(s: string): boolean {
+  return /^\d{4}-(0[1-9]|1[0-2])-01$/.test(s);
+}

@@ -34,6 +34,16 @@ declare
   v_ok boolean;
   v_sub_category uuid;
 begin
+  -- Sem mudar de categoria e sem subcategoria (ex.: FK set null ao apagar a
+  -- subcategoria, ou categoria arquivada depois): não revalida, para não travar cascatas.
+  if tg_op = 'UPDATE'
+     and new.category_id = old.category_id
+     and new.profile_id = old.profile_id
+     and new.user_id = old.user_id
+     and new.subcategory_id is null then
+    return new;
+  end if;
+
   select true into v_ok
   from public.categories c
   where c.id = new.category_id
@@ -63,7 +73,7 @@ $$;
 
 drop trigger if exists trg_validate_category_rule on public.category_rules;
 create trigger trg_validate_category_rule
-before insert or update on public.category_rules
+before insert or update of category_id, subcategory_id, profile_id, user_id on public.category_rules
 for each row execute function public.validate_category_rule();
 
 -- 2) Conta prevista nasce sem gerar lançamento sozinha -------------------------

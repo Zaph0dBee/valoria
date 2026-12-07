@@ -43,3 +43,12 @@ export function splitDuplicates<T extends DedupeRow>(
   }
   return { fresh, duplicates };
 }
+
+/** Índices (na lista original) das linhas que NÃO duplicam lançamento existente. */
+export function freshIndexes(rows: DedupeRow[], existing: DedupeRow[]): Set<number> {
+  const { fresh } = splitDuplicates(
+    rows.map((r, index) => ({ ...r, index })),
+    existing,
+  );
+  return new Set(fresh.map((r) => r.index));
+}

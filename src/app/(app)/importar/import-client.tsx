@@ -173,7 +173,9 @@ export function ImportClient({
   function removeRow(index: number) {
     suggestToken.current++; // índices mudam: descarta sugestão em andamento
     setSuggesting(false);
-    setRows((prev) => prev.filter((_, i) => i !== index));
+    const next = rows.filter((_, i) => i !== index);
+    setRows(next);
+    void runSuggestions(profileId, next); // refaz as sugestões com os índices novos
   }
 
   async function handleSave() {

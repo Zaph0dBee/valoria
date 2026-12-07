@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   billStatus,
+  isMonthStart,
   defaultPaidDate,
   matchPlanned,
   monthKey,
@@ -124,5 +125,15 @@ describe('defaultPaidDate', () => {
   it('hoje se perto, senão o vencimento', () => {
     expect(defaultPaidDate('2026-10-05', '2026-12-06')).toBe('2026-10-05');
     expect(defaultPaidDate('2026-11-20', '2026-12-06')).toBe('2026-12-06');
+  });
+});
+
+describe('isMonthStart', () => {
+  it('aceita só o dia 1 de um mês real', () => {
+    expect(isMonthStart('2026-12-01')).toBe(true);
+    expect(isMonthStart('2026-13-01')).toBe(false);
+    expect(isMonthStart('2026-00-01')).toBe(false);
+    expect(isMonthStart('2026-12-15')).toBe(false);
+    expect(isMonthStart('2026-12')).toBe(false);
   });
 });

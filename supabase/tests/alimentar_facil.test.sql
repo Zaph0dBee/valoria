@@ -139,4 +139,19 @@ do $$ declare r record; v_tx uuid; v_row record; begin
   end if;
 end $$;
 
+-- ta_11_apagar_usuario_com_regra_subcategoria_e_lancamento_ligado (cascata não trava)
+do $$ declare r record; v_cat uuid := gen_random_uuid(); v_sub uuid := gen_random_uuid(); begin
+  select * into r from fx;
+  insert into public.categories (id, user_id, profile_id, name, kind) values (v_cat, r.ua, r.pj, 'af cat del', 'despesa');
+  insert into public.subcategories (id, category_id, user_id, name) values (v_sub, v_cat, r.ua, 'af sub del');
+  insert into public.category_rules (user_id, profile_id, pattern, category_id, subcategory_id)
+    values (r.ua, r.pj, 'cascata', v_cat, v_sub);
+  insert into public.transactions (user_id, profile_id, occurred_on, amount, kind, description, category_id, subcategory_id)
+    values (r.ua, r.pj, '2026-05-05', 100, 'despesa', 'w', v_cat, v_sub);
+  delete from auth.users where id = r.ua;
+  if exists (select 1 from public.category_rules where user_id = r.ua) then
+    raise exception 'ta_11: regra sobrou depois de apagar o usuário';
+  end if;
+end $$;
+
 select 'ALL PASSED' as result;

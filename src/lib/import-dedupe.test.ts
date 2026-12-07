@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitDuplicates, type DedupeRow } from './import-dedupe';
+import { freshIndexes, splitDuplicates, type DedupeRow } from './import-dedupe';
 
 const row = (over: Partial<DedupeRow> = {}): DedupeRow => ({
   occurred_on: '2026-11-05',
@@ -54,5 +54,16 @@ describe('splitDuplicates', () => {
   it('aceita amount vindo do banco como string', () => {
     const existing = [{ ...row(), amount: '345.67' as unknown as number }];
     expect(splitDuplicates([row()], existing).fresh).toHaveLength(0);
+  });
+});
+
+describe('freshIndexes', () => {
+  it('devolve os índices das linhas que não são duplicadas', () => {
+    const rows = [
+      { occurred_on: '2026-03-05', amount: 100, kind: 'despesa' as const, description: 'ALUGUEL' },
+      { occurred_on: '2026-03-06', amount: 50, kind: 'despesa' as const, description: 'MERCADO' },
+    ];
+    const existing = [{ ...rows[0] }];
+    expect([...freshIndexes(rows, existing)]).toEqual([1]);
   });
 });

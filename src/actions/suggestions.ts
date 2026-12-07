@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import type { TransactionKind } from '@/types/database';
 import { todayISO } from '@/lib/format';
+import { freshIndexes, type DedupeRow } from '@/lib/import-dedupe';
 import {
   createSuggester,
   type CategorySuggestion,
@@ -184,6 +185,21 @@ export async function suggestImport(input: {
       .lte('recurring_occurrence_date', monthEnd(shiftDays(maxDate, 5))),
   ]);
   if ('error' in loaded) return { error: loaded.error };
+  const existing: DedupeRow[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('occurred_on, amount, kind, description')
+      .eq('user_id', auth.userId)
+      .eq('profile_id', profile_id)
+      .gte('occurred_on', minDate)
+      .lte('occurred_on', maxDate)
+      .order('id')
+      .range(from, from + PAGE - 1);
+    if (error) return { error: error.message };
+    existing.push(...((data ?? []) as DedupeRow[]));
+    if (!data || data.length < PAGE) break;
+  }
   if (billsRes.error) return { error: billsRes.error.message };
   if (paidRes.error) return { error: paidRes.error.message };
 
@@ -203,14 +219,16 @@ export async function suggestImport(input: {
     ),
   );
 
-  // Transferência não entra no encontro; os índices voltam para a lista original.
-  const candidates = rows.filter((r) => r.kind !== 'transferencia');
-  const matched = matchPlanned(candidates, occurrences, paidMonths);
+  // Só linhas novas entram no encontro: transferência e duplicata de lançamento já salvo
+  // ficam de fora (a duplicata seria descartada ao salvar). Índices voltam para a lista original.
+  const fresh = freshIndexes(rows, existing);
+  const candidateIdx = rows.flatMap((r, i) => (r.kind !== 'transferencia' && fresh.has(i) ? [i] : []));
+  const matched = matchPlanned(candidateIdx.map((i) => rows[i]), occurrences, paidMonths);
+  const matchByRow = new Map(candidateIdx.map((rowIdx, c) => [rowIdx, matched.get(c)]));
 
-  let c = 0; // posição entre os candidatos
-  const suggestions = rows.map((row): RowSuggestion => {
+  const suggestions = rows.map((row, i): RowSuggestion => {
     const s = loaded.suggest(row);
-    const o = row.kind === 'transferencia' ? undefined : matched.get(c++);
+    const o = matchByRow.get(i);
     return {
       category_id: s?.category_id ?? null,
       subcategory_id: s?.subcategory_id ?? null,
