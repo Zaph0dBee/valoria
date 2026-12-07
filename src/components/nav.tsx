@@ -14,6 +14,7 @@ import {
   LogOut,
   Building2,
   BarChart3,
+  CalendarClock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -37,6 +38,9 @@ const items = [
   { href: '/metas', label: 'Metas', icon: Target },
   { href: '/importar', label: 'Importar', icon: Upload },
 ];
+
+// Na lateral entra depois de Lançamentos; no celular fica no menu do usuário (a barra segue com 5).
+const BILLS_ITEM = { href: '/contas', label: 'Contas fixas', icon: CalendarClock };
 
 // Só com 2+ perfis ativos: quem tem só a PF vê o app como antes.
 const REPORTS_ITEM = { href: '/relatorios', label: 'Relatórios', icon: BarChart3 };
@@ -82,7 +86,10 @@ export function AppNav({
         )}
 
         <nav className="flex-1 px-3 py-4 space-y-1">
-          {(showSelector ? [...items, REPORTS_ITEM] : items).map(({ href, label, icon: Icon }) => {
+          {(showSelector
+            ? [items[0], items[1], BILLS_ITEM, ...items.slice(2), REPORTS_ITEM]
+            : [items[0], items[1], BILLS_ITEM, ...items.slice(2)]
+          ).map(({ href, label, icon: Icon }) => {
             const active = pathname === href || pathname.startsWith(href + '/');
             return (
               <Link
@@ -170,6 +177,12 @@ export function AppNav({
               <DropdownMenuContent align="end">
                 <DropdownMenuLabel>{userName}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link href="/contas">
+                    <CalendarClock className="h-4 w-4" />
+                    Contas fixas
+                  </Link>
+                </DropdownMenuItem>
                 {showSelector && (
                   <DropdownMenuItem asChild>
                     <Link href="/relatorios">

@@ -5,7 +5,7 @@ test.describe('acesso', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   test('rotas protegidas mandam para o login', async ({ page }) => {
-    for (const path of ['/dashboard', '/transacoes', '/categorias', '/metas', '/importar', '/relatorios']) {
+    for (const path of ['/dashboard', '/transacoes', '/contas', '/categorias', '/metas', '/importar', '/relatorios']) {
       await page.goto(path);
       await expect(page).toHaveURL(/\/login/);
     }
