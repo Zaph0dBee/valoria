@@ -8,7 +8,7 @@ export default async function CategoriasPage() {
   const profileCtx = await getProfileContext();
   const profileId = profileCtx.active.mode === 'profile' ? profileCtx.active.profileId : null;
 
-  const [catRes, subRes, reserveRes] = profileId
+  const [catRes, subRes, reserveRes, ruleRes] = profileId
     ? await Promise.all([
         supabase
           .from('categories')
@@ -28,8 +28,13 @@ export default async function CategoriasPage() {
           .select('id, name')
           .eq('archived', false)
           .order('name'),
+        supabase
+          .from('category_rules')
+          .select('id, pattern, categories(name)')
+          .eq('profile_id', profileId)
+          .order('pattern'),
       ])
-    : [{ data: [] }, { data: [] }, { data: [] }];
+    : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
 
   return (
     <div className="space-y-6">
@@ -46,6 +51,11 @@ export default async function CategoriasPage() {
           categories={catRes.data ?? []}
           subcategories={subRes.data ?? []}
           reserves={reserveRes.data ?? []}
+          rules={(ruleRes.data ?? []).map((r) => ({
+            id: r.id,
+            pattern: r.pattern,
+            category_name: (r.categories as { name: string } | null)?.name ?? '',
+          }))}
           profileId={profileId}
           isCompany={profileCtx.activeProfile?.kind === 'pj'}
         />
