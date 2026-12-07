@@ -1,0 +1,5 @@
+{
+  "redirects": [
+    { "source": "/:path*", "destination": "https://app-valoria.srv.arvanolix.tech/:path*", "permanent": false }
+  ]
+}
