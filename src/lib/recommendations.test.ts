@@ -110,6 +110,7 @@ describe('diminuir', () => {
     ];
     const recs = run(txs).recommendations;
     expect(recs.map((r) => [r.action, r.target_key]).sort()).toEqual([['diminuir', 'alim'], ['substituir', 'delivery:ifood']]);
+    expect(plain(recs.find((r) => r.action === 'diminuir')!.text)).toContain('R$ 400,00 a mais');
   });
 
   it('sem gasto antes na categoria (média 0) não recomenda', () => {

@@ -62,19 +62,17 @@ function diminuir(rows: Row[], cat: RecCategory, month: string, feitoKeys: Set<s
   const match = targetFilter('categoria', cat.id, feitoKeys);
   const inMonth = rows.filter((r) => r.month === month && match(r));
   const spend = sumCents(inMonth);
-  // Os dois gatilhos julgam só o gasto fora de alvos de regra (eles têm recomendação própria, decisão 5);
-  // o texto mostra a categoria inteira.
+  // Gatilhos e texto julgam só o gasto fora de alvos de regra (eles têm recomendação própria, decisão 5).
   const outside = (r: Row) => match(r) && r.key === null;
   const outsideSpend = sumCents(inMonth.filter((r) => r.key === null));
   const outsideBase = averageBefore(rows, outside, month);
   const hasBase = outsideBase !== null && outsideBase.months >= DIMINUIR_MIN_DATA_MONTHS && outsideBase.avg > 0;
-  const avg = averageBefore(rows, match, month)?.avg ?? 0;
   const planned = cents(cat.planned);
   let text: string | null = null;
   if (hasBase && outsideSpend >= outsideBase.avg * DIMINUIR_FACTOR && outsideSpend - outsideBase.avg >= DIMINUIR_MIN_DIFF) {
-    text = `Você gastou ${formatMoney(reais(spend - avg))} a mais que o seu normal (${formatMoney(reais(avg))}/mês)`;
+    text = `Você gastou ${formatMoney(reais(outsideSpend - outsideBase.avg))} a mais que o seu normal (${formatMoney(reais(outsideBase.avg))}/mês)`;
   } else if (planned > 0 && outsideSpend > planned) {
-    text = `Você gastou ${formatMoney(reais(spend - planned))} acima do planejado (${formatMoney(reais(planned))})`;
+    text = `Você gastou ${formatMoney(reais(outsideSpend - planned))} acima do planejado (${formatMoney(reais(planned))})`;
   }
   return text === null ? null : { text, rows: inMonth, spend };
 }
