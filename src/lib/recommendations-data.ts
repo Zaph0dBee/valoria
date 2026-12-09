@@ -44,6 +44,16 @@ export async function loadSubcategories(supabase: Supabase, profileId: string) {
   return { subs, names: Object.fromEntries(subs.map((s) => [s.id, s.name])) as Record<string, string> };
 }
 
+/** Falha ao carregar recomendações não derruba a tela: vira null (sem cartão). */
+export async function loadRecommendationsSafe(supabase: Supabase, userId: string, profileId: string, month: string): Promise<Analysis | null> {
+  try {
+    return await loadRecommendations(supabase, userId, profileId, month);
+  } catch (err) {
+    console.error('recomendações:', err);
+    return null;
+  }
+}
+
 /** Recomendações e economia do perfil para o mês `month` (YYYY-MM). */
 export async function loadRecommendations(supabase: Supabase, userId: string, profileId: string, month: string): Promise<Analysis> {
   const today = todayISO();

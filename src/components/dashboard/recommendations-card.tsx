@@ -18,7 +18,7 @@ export function RecommendationsCard({ analysis, profileId, month, categoryNames 
     <Card data-testid="recommendations-card">
       <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2 space-y-0">
         <CardTitle>Recomendações</CardTitle>
-        <SavingsText done={analysis.done} totalSavings={analysis.totalSavings} />
+        {analysis.done.length > 0 && <SavingsText done={analysis.done} totalSavings={analysis.totalSavings} />}
       </CardHeader>
       <CardContent className="space-y-4">
         {pending.length === 0 ? (

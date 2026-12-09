@@ -12,7 +12,7 @@ import { formatMonthName, todayISO } from '@/lib/format';
 import { isMonth, lastDayOfMonth, shiftMonth } from '@/lib/report-period';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { loadRecommendations } from '@/lib/recommendations-data';
+import { loadRecommendationsSafe } from '@/lib/recommendations-data';
 import type { Analysis } from '@/lib/recommendations';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -130,6 +130,10 @@ export default async function TransacoesPage({
   if (profileId) uncategorizedQuery = uncategorizedQuery.eq('profile_id', profileId);
   if (search) uncategorizedQuery = uncategorizedQuery.regexIMatch('description', search);
 
+  // Em paralelo com o resto; descartada se o mês cair para a lista (>500).
+  const analysisUserId = profileCtx.activeProfile?.user_id;
+  const analysisPromise =
+    wantsGrouped && profileId && analysisUserId ? loadRecommendationsSafe(supabase, analysisUserId, profileId, month) : null;
   const [txRes, catRes, subRes, reserveRes, uncategorizedRes] = await Promise.all([
     txQuery,
     supabase.from('categories').select('id, profile_id, name, kind, color').eq('archived', false).order('sort_order'),
@@ -147,10 +151,7 @@ export default async function TransacoesPage({
   const grouped = wantsGrouped && !hasMore;
   // Recomendações só agrupado e com um perfil escolhido (no Consolidado o agrupamento vem sem elas).
   let analysis: Analysis | null = null;
-  if (grouped && profileId) {
-    const { data } = await supabase.auth.getUser();
-    if (data.user) analysis = await loadRecommendations(supabase, data.user.id, profileId, month);
-  }
+  if (grouped && analysisPromise) analysis = await analysisPromise;
   const uncategorizedCount = uncategorizedRes.count ?? 0;
   // Página que ficou vazia (ex.: tudo nela foi categorizado) ou que não existe: volta para a primeira.
   if (page > 1 && transactions.length === 0) redirect(listHref(state));

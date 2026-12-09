@@ -73,9 +73,9 @@ function diminuir(rows: Row[], cat: RecCategory, month: string, feitoKeys: Set<s
   const planned = cents(cat.planned);
   let text: string | null = null;
   if (hasBase && outsideSpend >= outsideBase.avg * DIMINUIR_FACTOR && outsideSpend - outsideBase.avg >= DIMINUIR_MIN_DIFF) {
-    text = `Você gastou ${formatMoney(reais(outsideSpend - outsideBase.avg))} a mais que o seu normal (${formatMoney(reais(outsideBase.avg))}/mês)`;
+    text = `Nos gastos do dia a dia, você gastou ${formatMoney(reais(outsideSpend - outsideBase.avg))} a mais que o seu normal (${formatMoney(reais(outsideBase.avg))}/mês)`;
   } else if (planned > 0 && outsideSpend > planned) {
-    text = `Você gastou ${formatMoney(reais(outsideSpend - planned))} acima do planejado (${formatMoney(reais(planned))})`;
+    text = `Nos gastos do dia a dia, você gastou ${formatMoney(reais(outsideSpend - planned))} acima do planejado (${formatMoney(reais(planned))})`;
   }
   return text === null ? null : { text, rows: inMonth, spend };
 }

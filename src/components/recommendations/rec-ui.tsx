@@ -73,7 +73,7 @@ export function RecLine({ rec, profileId, groupName, showLabel, className }: {
       <RecBadge action={rec.action} />
       {rec.returned && (
         <span className="inline-flex rounded-full border border-destructive/30 px-2 py-0.5 text-[11px] text-destructive">
-          voltou a cobrar
+          {rec.action === 'diminuir' ? 'voltou a subir' : 'voltou a cobrar'}
         </span>
       )}
       {showLabel && <span className="font-medium [overflow-wrap:anywhere]">{rec.label}</span>}
@@ -98,9 +98,12 @@ export function RecLine({ rec, profileId, groupName, showLabel, className }: {
 
 function doneText(d: DoneView): string {
   if (d.state === 'previsto') {
-    return d.baseline_monthly !== null ? `previsto: ${formatMoney(d.baseline_monthly)}/mês` : 'sem histórico para comparar';
+    if (d.baseline_monthly === null) return 'sem histórico para comparar';
+    // Mês seguinte à decisão, no fuso de São Paulo.
+    const decided = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(d.decided_at)).slice(0, 7);
+    return `a partir de ${monthText(shiftMonth(decided, 1))}: previsto ${formatMoney(d.baseline_monthly)}/mês`;
   }
-  if (d.state === 'voltou') return 'voltou a cobrar';
+  if (d.state === 'voltou') return d.action === 'diminuir' ? 'voltou a subir' : 'voltou a cobrar';
   if (d.savings === null) return 'sem histórico para comparar';
   const saving = `economizando ${formatMoney(d.savings)}/mês`;
   if (d.state === 'aguardando' && d.refMonth) {

@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
 import { getProfileContext } from '@/lib/profile-context';
 import { profileLabel } from '@/lib/profile-selection';
-import { loadRecommendations } from '@/lib/recommendations-data';
+import { loadRecommendationsSafe } from '@/lib/recommendations-data';
 
 type FinancialSummary = {
   month: string;
@@ -121,7 +121,7 @@ export default async function DashboardPage({
     showCompany
       ? supabase.from('categories').select('id').eq('profile_id', profileId!).eq('is_tax', true).throwOnError()
       : Promise.resolve({ data: [] as { id: string }[] }),
-    profileId ? loadRecommendations(supabase, user.id, profileId, ym) : Promise.resolve(null),
+    profileId ? loadRecommendationsSafe(supabase, user.id, profileId, ym) : Promise.resolve(null),
   ]);
 
   const summary = (summaryRes.data?.[0] ?? { ...EMPTY_SUMMARY, month: start }) as FinancialSummary;
