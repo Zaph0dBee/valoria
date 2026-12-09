@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { currentMonth, formatMonthName, monthRange, todayISO } from '@/lib/format';
 import { MonthSummary } from '@/components/dashboard/month-summary';
@@ -62,6 +63,7 @@ export default async function DashboardPage({
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect('/login');
   const profileCtx = await getProfileContext();
   const profileId = profileCtx.active.mode === 'profile' ? profileCtx.active.profileId : null;
   const showNce = profileCtx.activeProfile?.kind === 'pf';
@@ -71,10 +73,10 @@ export default async function DashboardPage({
   const { data: profile } = await supabase
     .from('profiles')
     .select('full_name')
-    .eq('id', user!.id)
+    .eq('id', user.id)
     .single();
 
-  const firstName = (profile?.full_name ?? user?.email ?? '').split(' ')[0].split('@')[0];
+  const firstName = (profile?.full_name ?? user.email ?? '').split(' ')[0].split('@')[0];
   const capitalizedName = firstName.charAt(0).toUpperCase() + firstName.slice(1);
 
   let breakdownQuery = supabase
@@ -96,12 +98,12 @@ export default async function DashboardPage({
   }
 
   const [summaryRes, breakdownRes, recentRes, prevRes, nceRes, openingRes, taxRes] = await Promise.all([
-    supabase.rpc('get_monthly_financial_summary', { target_year: year, target_month: month, target_profile: profileId }),
-    breakdownQuery,
-    recentQuery,
-    supabase.rpc('get_monthly_financial_summary', { target_year: prevY, target_month: prevM, target_profile: profileId }),
+    supabase.rpc('get_monthly_financial_summary', { target_year: year, target_month: month, target_profile: profileId }).throwOnError(),
+    breakdownQuery.throwOnError(),
+    recentQuery.throwOnError(),
+    supabase.rpc('get_monthly_financial_summary', { target_year: prevY, target_month: prevM, target_profile: profileId }).throwOnError(),
     showNce && profileId
-      ? supabase.from('nce_distribution').select('group_name, total').eq('month', start).eq('profile_id', profileId)
+      ? supabase.from('nce_distribution').select('group_name, total').eq('month', start).eq('profile_id', profileId).throwOnError()
       : Promise.resolve({ data: [] }),
     profileId
       ? supabase
@@ -111,9 +113,10 @@ export default async function DashboardPage({
           .eq('year', year)
           .eq('month', month)
           .maybeSingle()
+          .throwOnError()
       : Promise.resolve({ data: null }),
     showCompany
-      ? supabase.from('categories').select('id').eq('profile_id', profileId!).eq('is_tax', true)
+      ? supabase.from('categories').select('id').eq('profile_id', profileId!).eq('is_tax', true).throwOnError()
       : Promise.resolve({ data: [] as { id: string }[] }),
   ]);
 

@@ -18,7 +18,10 @@ const BALANCE_KEYS = ['saldo', 'saldos', 'balance'];
 const DELIMITERS = [';', ',', '\t', '|'];
 const SIGN_IN = new Set(['c', 'cr', 'credito', 'credit', 'entrada']);
 const SIGN_OUT = new Set(['d', 'db', 'debito', 'debit', 'saida']);
-const BALANCE_LINE = /^\s*(saldo|s\s?a\s?l\s?d\s?o|total|balance)\b/i;
+// Linhas de saldo/total (testadas já normalizadas). Só a palavra "saldo" (ou "S A L D O"), "balance" sozinho e
+// "total" sozinho, com ":" ou com o que um total diz: "SAL DO MAR", "BALANCE ACADEMIA" e "TOTAL ATACADO" são lojas.
+const BALANCE_LINE =
+  /^(saldo|s a l d o)\b|^balance\s*(:|$)|^total\s*(:|$|(geral|do dia|do periodo|do mes|da fatura|de entradas|de saidas|(de )?creditos|(de )?debitos)\b)/;
 
 function normalize(s: string): string {
   return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
@@ -164,7 +167,7 @@ function extract(table: string[][]): { rows: ParsedRow[]; error?: string } {
     const occurred_on = toIsoDate(r[dateCol], monthFirst)!;
     const parts = descCols.map((c) => (r[c] ?? '').trim()).filter(Boolean);
     const description = [...new Set(parts)].join(' - ').replace(/\s+/g, ' ');
-    if (BALANCE_LINE.test(description)) continue;
+    if (BALANCE_LINE.test(normalize(description))) continue;
 
     let value: number;
     if (amountCol != null) {

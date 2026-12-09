@@ -2,10 +2,12 @@ import { Suspense } from 'react';
 import { LoginForm } from './login-form';
 import Link from 'next/link';
 import { ValoriaLogo } from '@/components/brand/logo';
+import { currentMonth, formatMonthName } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
 export default function LoginPage() {
+  const { year, month } = currentMonth();
   return (
     <div className="min-h-screen grid md:grid-cols-2">
       {/* Painel visual esquerdo — verde floresta */}
@@ -14,7 +16,7 @@ export default function LoginPage() {
           <ValoriaLogo className="h-7 text-primary-foreground" />
         </Link>
         <div>
-          <p className="eyebrow mb-6 text-accent">agosto · 2026</p>
+          <p className="eyebrow mb-6 text-accent">{formatMonthName(month)} · {year}</p>
           <p className="voice text-3xl leading-tight text-primary-foreground/95">
             &ldquo;Cada aplicação da marca é uma oportunidade de honrar as conexões
             que ela representa.&rdquo;

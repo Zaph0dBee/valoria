@@ -174,7 +174,7 @@ export function ContasClient({
                 <p className={`text-xs ${STATUS_CLASS[r.status]}`}>{STATUS_LABEL[r.status]}</p>
               </div>
               {r.paid ? (
-                <Link href="/transacoes" className="text-xs text-muted-foreground underline num">
+                <Link href={`/transacoes?m=${r.paid.occurred_on.slice(0, 7)}`} className="text-xs text-muted-foreground underline num">
                   {formatMoney(r.paid.amount)} em {formatDate(r.paid.occurred_on)}
                 </Link>
               ) : (

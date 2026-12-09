@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import type { Database } from '@/types/database';
 import { validateBillLink, writeError } from '@/lib/bill-link';
+import { bulkTarget } from '@/lib/bulk-category';
 
 const IdSchema = z.string().uuid();
 const DateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida');
@@ -277,4 +278,61 @@ export async function deleteTransaction(id: string) {
   revalidatePath('/transacoes');
   revalidatePath('/metas');
   return { ok: true };
+}
+
+// Igual ao tamanho da página de /transacoes: "selecionar todos" nunca passa do limite.
+const BulkCategorySchema = z.object({
+  ids: z.array(IdSchema).min(1).max(500),
+  category_id: IdSchema,
+  subcategory_id: IdSchema.nullable().optional(),
+});
+
+/** Mesma categoria (e subcategoria) para vários lançamentos do mesmo perfil e tipo. */
+export async function bulkSetCategory(input: {
+  ids: string[];
+  category_id: string;
+  subcategory_id?: string | null;
+}): Promise<{ ok: true; count: number } | { error: string }> {
+  const parsed = BulkCategorySchema.safeParse(input);
+  if (!parsed.success) return { error: 'Dados inválidos' };
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: 'Não autenticado' };
+
+  const ids = [...new Set(parsed.data.ids)];
+  const { data: rows, error: rowsError } = await supabase
+    .from('transactions')
+    .select('profile_id, kind')
+    .in('id', ids)
+    .eq('user_id', user.id);
+  if (rowsError) return { error: rowsError.message };
+  if (rows.length !== ids.length) return { error: 'Alguns lançamentos não foram encontrados. Atualize a página.' };
+  const target = bulkTarget(rows);
+  if (!target) return { error: 'Escolha lançamentos do mesmo perfil e do mesmo tipo (transferência não tem categoria)' };
+
+  // Mesmas regras do formulário: categoria ativa, do perfil e do tipo; subcategoria da categoria.
+  const subcategory_id = parsed.data.subcategory_id ?? null;
+  const relationError = await validateRelations(
+    supabase,
+    user.id,
+    { ...target, category_id: parsed.data.category_id, subcategory_id },
+    { allowArchivedProfile: true },
+  );
+  if (relationError) return { error: relationError };
+
+  const { data: updated, error } = await supabase
+    .from('transactions')
+    .update({ category_id: parsed.data.category_id, subcategory_id })
+    .in('id', ids)
+    .eq('user_id', user.id)
+    .eq('profile_id', target.profile_id)
+    .eq('kind', target.kind)
+    .select('id');
+  if (error) return { error: writeError(error) };
+
+  revalidatePath('/dashboard');
+  revalidatePath('/transacoes');
+  revalidatePath('/relatorios');
+  return { ok: true, count: updated.length };
 }

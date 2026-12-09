@@ -16,23 +16,27 @@ export default async function CategoriasPage() {
           .eq('archived', false)
           .eq('profile_id', profileId)
           .order('kind')
-          .order('sort_order'),
+          .order('sort_order')
+          .throwOnError(),
         supabase
           .from('subcategories')
           .select('id, category_id, name, sort_order, group_override, planned_amount, recurrence, day_of_month, expense_nature, include_in_budget, planning_notes, default_reserve_id, categories!inner(profile_id)')
           .eq('archived', false)
           .eq('categories.profile_id', profileId)
-          .order('sort_order'),
+          .order('sort_order')
+          .throwOnError(),
         supabase
           .from('reserves')
           .select('id, name')
           .eq('archived', false)
-          .order('name'),
+          .order('name')
+          .throwOnError(),
         supabase
           .from('category_rules')
           .select('id, pattern, categories(name), subcategories(name)')
           .eq('profile_id', profileId)
-          .order('pattern'),
+          .order('pattern')
+          .throwOnError(),
       ])
     : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
 

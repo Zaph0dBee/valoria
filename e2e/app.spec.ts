@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { RUN_ID, deleteTransactionsContaining, openNewTransaction } from './helpers';
+import { RUN_ID, deleteTransactionsContaining, gotoApp, openNewTransaction } from './helpers';
 
 test.describe('acesso', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
@@ -15,12 +15,13 @@ test.describe('acesso', () => {
 // Limpeza garantida: apaga tudo que algum teste criou (marcado com "e2e-"),
 // mesmo se o teste falhar no meio.
 test.afterEach(async ({ page }, testInfo) => {
-  if (testInfo.project.name !== 'desktop') return;
+  // Sem sessão (bloco "acesso") não há o que apagar.
+  if (testInfo.project.name !== 'desktop' || testInfo.titlePath.includes('acesso')) return;
   await deleteTransactionsContaining(page, 'e2e-');
 });
 
 test('painel carrega as seções principais', async ({ page }) => {
-  await page.goto('/dashboard');
+  await gotoApp(page, '/dashboard');
   await expect(page.getByText('saldo disponível', { exact: false })).toBeVisible();
   await expect(page.getByText('Meu dinheiro está indo para onde eu quero?')).toBeVisible();
   await expect(page.getByText('Despesas por categoria')).toBeVisible();
@@ -56,29 +57,29 @@ test('importar o mesmo CSV duas vezes não duplica lançamentos', async ({ page 
   const csv = Buffer.from(`Data;Descrição;Valor\n01/11/2026;${description};-12,34\n`, 'latin1');
   const file = { name: `extrato-${RUN_ID}.csv`, mimeType: 'text/csv', buffer: csv };
 
-  await page.goto('/importar');
+  await gotoApp(page, '/importar');
   await page.locator('input[type=file]').setInputFiles(file);
   // Arquivo em Windows-1252: o cabeçalho "Descrição" precisa ser reconhecido.
   await expect(page.getByText(description)).toBeVisible();
   await page.getByRole('button', { name: 'Importar 1' }).click();
   await expect(page.getByText('1 lançamento importado', { exact: true })).toBeVisible();
 
-  await page.goto('/importar');
+  await gotoApp(page, '/importar');
   await page.locator('input[type=file]').setInputFiles(file);
   await page.getByRole('button', { name: 'Importar 1' }).click();
   await expect(page.getByText('Nada novo para importar', { exact: true })).toBeVisible();
 
-  await page.goto('/transacoes');
+  await gotoApp(page, `/transacoes?q=${encodeURIComponent(description)}`);
   await expect(page.getByRole('row', { name: new RegExp(description) })).toHaveCount(1);
 
   await deleteTransactionsContaining(page, RUN_ID);
 });
 
 test('relatórios de quem só tem PF', async ({ page }) => {
-  await page.goto('/dashboard');
+  await gotoApp(page, '/dashboard');
   // Sem empresa, o menu não mostra Relatórios; o acesso direto funciona.
   await expect(page.getByRole('link', { name: 'Relatórios' })).toHaveCount(0);
-  await page.goto('/relatorios');
+  await gotoApp(page, '/relatorios');
   const table = page.getByTestId('report-comparison');
   await expect(table.getByRole('columnheader', { name: 'Você (PF)' })).toBeVisible();
   await expect(table.getByRole('columnheader', { name: 'Consolidado' })).toBeVisible();

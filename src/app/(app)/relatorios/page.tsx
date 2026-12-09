@@ -54,7 +54,7 @@ export default async function RelatoriosPage({
 
   const supabase = await createClient();
   const profileCtx = await getProfileContext();
-  const { data, error } = await supabase.rpc('get_monthly_summaries', { start_month: `${start}-01`, months: 12 });
+  const { data } = await supabase.rpc('get_monthly_summaries', { start_month: `${start}-01`, months: 12 }).throwOnError();
   const rows = (data ?? []) as SummaryRow[];
 
   // Colunas: perfis ativos (PF primeiro) e arquivados que tiveram movimento no período.
@@ -107,8 +107,6 @@ export default async function RelatoriosPage({
           </Button>
         </div>
       </div>
-
-      {error && <p className="text-sm text-destructive">Não foi possível carregar os relatórios: {error.message}</p>}
 
       <Card>
         <CardHeader>

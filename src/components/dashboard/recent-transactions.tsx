@@ -27,11 +27,16 @@ export function RecentTransactions({
   viewProfileId: string | null;
   profileNames: Record<string, string>;
 }) {
+  // Os itens são todos do mês que o painel mostra: "Ver todos" abre esse mesmo mês.
+  const month = items[0]?.occurred_on.slice(0, 7);
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle>Últimos lançamentos</CardTitle>
-        <Link href="/transacoes" className="text-xs text-muted-foreground hover:text-foreground">
+        <Link
+          href={month ? `/transacoes?m=${month}` : '/transacoes'}
+          className="text-xs text-muted-foreground hover:text-foreground"
+        >
           Ver todos →
         </Link>
       </CardHeader>

@@ -3,6 +3,15 @@ import { expect, type Page } from '@playwright/test';
 /** Sufixo único por execução, para identificar (e apagar) o que o teste criou. */
 export const RUN_ID = `e2e-${Date.now().toString(36)}`;
 
+/**
+ * Abre uma tela do app e espera o título dela, para count() e setInputFiles não chegarem
+ * antes da página real. (Não usar loading.tsx em (app): com ele a tela ficava duplicada no HTML.)
+ */
+export async function gotoApp(page: Page, path: string) {
+  await page.goto(path);
+  await expect(page.locator('main h1').first()).toBeVisible();
+}
+
 /** Abre o formulário de novo lançamento já com o tipo escolhido. */
 export async function openNewTransaction(page: Page, kind: 'receita' | 'despesa' | 'reserva') {
   await page.goto(`/transacoes?new=1&kind=${kind}`);
@@ -23,7 +32,7 @@ export function acceptDialogs(page: Page) {
 /** Apaga, pela interface, todos os lançamentos cuja descrição contém `text`. */
 export async function deleteTransactionsContaining(page: Page, text: string) {
   acceptDialogs(page);
-  await page.goto('/transacoes');
+  await gotoApp(page, `/transacoes?q=${encodeURIComponent(text)}`);
   const buttons = page.getByRole('button', { name: new RegExp(`^Apagar .*${escapeRegex(text)}`) });
   while ((await buttons.count()) > 0) {
     const before = await buttons.count();
@@ -39,7 +48,7 @@ function escapeRegex(value: string) {
 /** Apaga, pela interface, as regras automáticas cujo texto contém `text`. */
 export async function deleteRulesContaining(page: Page, text: string) {
   acceptDialogs(page);
-  await page.goto('/categorias');
+  await gotoApp(page, '/categorias');
   const buttons = page
     .getByRole('listitem')
     .filter({ hasText: new RegExp(escapeRegex(text), 'i') })
@@ -54,9 +63,8 @@ export async function deleteRulesContaining(page: Page, text: string) {
 /** Apaga, pela interface, as contas previstas cujo nome contém `text` (vencimento em novembro/2026). */
 export async function deleteBillsContaining(page: Page, text: string) {
   acceptDialogs(page);
-  await page.goto('/contas?y=2026&m=11');
   // A lista precisa estar pronta antes de contar (count() não espera).
-  await expect(page.getByRole('heading', { name: 'Contas fixas' })).toBeVisible();
+  await gotoApp(page, '/contas?y=2026&m=11');
   await page.waitForLoadState('networkidle');
   const menus = page.getByRole('button', { name: new RegExp(`^Ações de .*${escapeRegex(text)}`) });
   while ((await menus.count()) > 0) {

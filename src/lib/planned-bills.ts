@@ -1,6 +1,9 @@
 import type { TransactionKind } from '@/types/database';
+import { descriptionKey, isGeneric } from '@/lib/description-key';
 
 export const MATCH_AMOUNT_TOLERANCE = 0.15;
+/** Descrição sem a de sempre (ou, sem histórico, sem o nome da conta): o valor precisa ser quase igual. */
+export const MATCH_OTHER_DESCRIPTION_TOLERANCE = 0.03;
 export const MATCH_DAYS_BEFORE = 5;
 export const MATCH_DAYS_AFTER = 10;
 export const LINK_MAX_DAYS = 31;
@@ -95,30 +98,46 @@ export function billStatus(occurrence: string, paid: boolean, today: string): Bi
   return occurrence < today ? 'atrasada' : 'a_vencer';
 }
 
+/** Palavras do nome da conta que a identificam num extrato ("Conta de luz" → luz). */
+const nameWords = (name: string) => descriptionKey(name).split(' ').filter((w) => w.length >= 3 && !isGeneric(w));
+
 /**
- * Encontro guloso linha ↔ ocorrência (mesmo tipo, valor ±15%, data −5/+10 dias),
- * do par mais próximo em valor e depois em data. Chave do resultado = índice da linha.
+ * Encontro guloso linha ↔ ocorrência (mesmo tipo, valor ±15%, data −5/+10 dias), preferindo
+ * a descrição conhecida, depois o valor e a data mais próximos. Chave do resultado = índice da linha.
  * paidMonths: `${rule_id}|${monthKey}` das ocorrências já pagas.
+ * lastKeys: rule_id → descriptionKey do último pagamento IMPORTADO ligado à conta. A linha precisa
+ * ter essa chave (sem ela: uma palavra do nome da conta) ou valor a ±3%: compra de R$ 1.900 não vira
+ * "Aluguel R$ 2.000", nem "FARMACIA" R$ 95 vira "Conta manual" R$ 88.
  */
-export function matchPlanned<R extends { occurred_on: string; amount: number; kind: TransactionKind }>(
+export function matchPlanned<
+  R extends { occurred_on: string; amount: number; kind: TransactionKind; description: string },
+>(
   rows: R[],
   occurrences: Occurrence[],
   paidMonths: Set<string>,
+  lastKeys: Map<string, string> = new Map(),
 ): Map<number, Occurrence> {
-  const pairs: { i: number; o: Occurrence; diff: number; days: number }[] = [];
+  const names = new Map(occurrences.map((o) => [o.rule_id, nameWords(o.name)]));
+  const pairs: { i: number; o: Occurrence; diff: number; days: number; other: number }[] = [];
   rows.forEach((row, i) => {
     const rc = cents(row.amount);
+    const key = descriptionKey(row.description);
+    const words = new Set(key.split(' '));
     for (const o of occurrences) {
       if (o.kind !== row.kind || paidMonths.has(`${o.rule_id}|${monthKey(o.date)}`)) continue;
       const oc = cents(o.amount);
       const diff = Math.abs(rc - oc);
       if (diff * 100 > Math.round(MATCH_AMOUNT_TOLERANCE * 100) * oc) continue;
+      const last = lastKeys.get(o.rule_id);
+      const known = last ? last === key : names.get(o.rule_id)!.some((w) => words.has(w));
+      const other = known ? 0 : 1;
+      if (other && diff * 100 > Math.round(MATCH_OTHER_DESCRIPTION_TOLERANCE * 100) * oc) continue;
       const delta = dayNumber(row.occurred_on) - dayNumber(o.date);
       if (delta < -MATCH_DAYS_BEFORE || delta > MATCH_DAYS_AFTER) continue;
-      pairs.push({ i, o, diff, days: Math.abs(delta) });
+      pairs.push({ i, o, diff, days: Math.abs(delta), other });
     }
   });
-  pairs.sort((a, b) => a.diff - b.diff || a.days - b.days);
+  pairs.sort((a, b) => a.other - b.other || a.diff - b.diff || a.days - b.days);
   const result = new Map<number, Occurrence>();
   const used = new Set<Occurrence>();
   for (const p of pairs) {

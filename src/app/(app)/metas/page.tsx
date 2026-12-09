@@ -8,7 +8,8 @@ export default async function MetasPage() {
     .from('reserves')
     .select('*')
     .eq('archived', false)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .throwOnError();
 
   return (
     <div className="space-y-6">

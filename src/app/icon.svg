@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- ValoriaMark (src/components/brand/logo.tsx) com cores fixas e traço mais grosso para ler em 16px -->
+  <circle cx="32" cy="32" r="32" fill="#0A2E20"/>
+  <g fill="none" stroke="#B99154" stroke-width="3" stroke-linecap="round">
+    <circle cx="32" cy="32" r="26"/>
+    <path d="M18 46 Q24 40 30 34 Q36 28 44 24"/>
+  </g>
+  <g fill="#B99154">
+    <path d="M44 24 Q52 22 54 28 Q52 34 44 32 Q40 30 44 24 Z" opacity="0.85"/>
+    <path d="M34 30 Q42 26 44 32 Q42 38 34 36 Q30 34 34 30 Z" opacity="0.65"/>
+    <path d="M26 40 Q32 36 34 42 Q32 46 26 44 Q23 42 26 40 Z" opacity="0.5"/>
+    <path d="M18 20 L18.8 22 L21 22.2 L19.3 23.5 L19.9 25.5 L18 24.4 L16.1 25.5 L16.7 23.5 L15 22.2 L17.2 22 Z"/>
+  </g>
+</svg>

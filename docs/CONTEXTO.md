@@ -1,6 +1,6 @@
 # Contexto do projeto Valoria (para o Claude)
 
-Atualizado em 2026-12-07. Carregado automaticamente pelo `CLAUDE.md`.
+Atualizado em 2026-12-09. Carregado automaticamente pelo `CLAUDE.md`.
 
 ## O que é
 
@@ -21,9 +21,9 @@ e empresas (PJ) separadas e consolidadas, com relatórios.
   O Supabase da nuvem (`tgtsfodmdoclscklhglz`) ficou congelado como cópia de 2026-12-07; ninguém mais
   escreve lá. Não recopiar a nuvem por cima da VPS.
 - E-mail (esqueci minha senha) sai pelo Gmail do usuário; cadastro sem confirmação de e-mail.
-- E2E (Playwright) precisa de `E2E_EMAIL`/`E2E_PASSWORD` no `.env.local` (hoje não estão lá).
-  A conta logada no navegador do Playwright é **conta de teste**: pode importar e criar
-  dados à vontade, sem precisar apagar.
+- E2E (Playwright): passar `E2E_EMAIL`/`E2E_PASSWORD` da conta de teste na linha de comando (a senha
+  não fica salva; pedir ao usuário). A conta de teste pode importar e criar dados à vontade.
+  O `.env.local` aponta para o Supabase da VPS (`api-valoria.srv.arvanolix.tech`), não para a nuvem.
 
 ## Regras aprendidas (não repetir erros)
 
@@ -70,15 +70,24 @@ e empresas (PJ) separadas e consolidadas, com relatórios.
   Testes SQL: rodar cada arquivo dentro de `begin; ... rollback;` como `supabase_admin`;
   `phase1_financial_profiles` falha desde que existem lançamentos em PJ (supõe tudo no PF).
 
+- **Fase 1 da avaliação (2026-12-09)** — ver `docs/avaliacao-2026-12-08.md`: sugestão por palavra
+  inteira, trecho de regra com 2 palavras, aprende sozinho com 3+ iguais, descrição genérica só com
+  histórico unânime; dedupe pela direção do dinheiro (inclui transferências recebidas); sugere
+  transferência que o outro perfil já lançou (data mais próxima, ±2 dias); conta prevista exige nome
+  ou valor ±3% (sem histórico importado); pagamento de fatura vai para categoria "fora do resultado"
+  se existir; importar vários arquivos, colar texto, arrastar; /transacoes por mês (?m=), busca sem
+  acento (?q=), "Sem categoria (N)", categoria em massa; OFX com milhar; headers de segurança;
+  `error.tsx`. **Não usar `loading.tsx` em (app)**: duplicava a tela no HTML (e2e pegou).
+
 ## Pendências
 
 - Testar um **cadastro novo** em produção (categorias criadas pelo banco) — pedir ao
   usuário permissão e um e-mail antes de criar conta.
 - Conferir no SQL Editor: `select count(*) from profiles where onboarded_at is null;` → esperado 0.
 - Pequenos problemas adiados do PF+PJ: empresa arquivada só com aportes some dos
-  relatórios; erro da exportação salvo como .csv; `createCategory` não checa categoria
-  arquivada; `createCompany` pode duplicar ao repetir; "Minhas empresas" aparece para
+  relatórios; erro da exportação salvo como .csv; `createCompany` pode duplicar ao repetir; "Minhas empresas" aparece para
   quem só tem PF; excluir empresa com aportes recebidos dá erro de FK no `delete_company`.
-- Orçamentos e lançamentos recorrentes existem no banco (migrations 20260822000004–06),
-  mas a interface nunca foi feita.
+- Orçamentos (`budgets`) existem no banco sem interface; os recorrentes viraram as contas fixas (/contas).
+- Próximo (fase 2 da avaliação): painel "pode gastar R$ X", planejado × realizado, lembrete por e-mail,
+  categoria padrão "Pagamento de fatura" (fora do resultado) no modelo, correções de banco.
 - Futuro: Open Finance (ex.: Pluggy); migrar app + banco para a VPS.

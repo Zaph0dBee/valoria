@@ -11,6 +11,7 @@ import {
   type BillRule,
   type Occurrence,
 } from './planned-bills';
+import { descriptionKey } from './description-key';
 
 const rule = (o: Partial<BillRule> = {}): BillRule => ({
   id: 'r1',
@@ -36,10 +37,16 @@ const occ = (o: Partial<Occurrence> = {}): Occurrence => ({
   ...o,
 });
 
-const row = (occurred_on: string, amount: number, kind: 'receita' | 'despesa' = 'despesa') => ({
+const row = (
+  occurred_on: string,
+  amount: number,
+  kind: 'receita' | 'despesa' = 'despesa',
+  description = 'PIX ENVIADO JOAO SILVA',
+) => ({
   occurred_on,
   amount,
   kind,
+  description,
 });
 
 describe('occurrenceDate', () => {
@@ -78,8 +85,9 @@ describe('monthKey / billStatus', () => {
 });
 
 describe('matchPlanned', () => {
+  // Contas já pagas antes (importado) com a descrição padrão das linhas.
   const m = (rows: ReturnType<typeof row>[], occs = [occ()], paid = new Set<string>()) =>
-    matchPlanned(rows, occs, paid);
+    matchPlanned(rows, occs, paid, new Map(occs.map((o) => [o.rule_id, descriptionKey('PIX ENVIADO JOAO SILVA')])));
 
   it('valor dentro de 15%', () => {
     expect(m([row('2026-12-07', 1500)]).size).toBe(1);
@@ -107,6 +115,35 @@ describe('matchPlanned', () => {
   });
   it('mês já pago não casa', () => {
     expect(m([row('2026-12-07', 1500)], [occ()], new Set(['r1|2026-12'])).size).toBe(0);
+  });
+  it('com pagamento anterior: descrição diferente só casa com valor quase igual (3%)', () => {
+    const last = new Map([['r1', descriptionKey('PIX ENVIADO JOAO SILVA')]]);
+    const mercado = (amount: number) => row('2026-12-07', amount, 'despesa', 'COMPRA SUPERMERCADO');
+    expect(matchPlanned([mercado(1400)], [occ()], new Set(), last).size).toBe(0);
+    expect(matchPlanned([mercado(1455)], [occ()], new Set(), last).size).toBe(1);
+    expect(matchPlanned([row('2026-12-07', 1400, 'despesa', 'Pix enviado: João Silva 0412')], [occ()], new Set(), last).size).toBe(1);
+  });
+  it('com pagamento anterior: a linha com a descrição de sempre vence a de valor mais próximo', () => {
+    const last = new Map([['r1', descriptionKey('PIX ENVIADO JOAO SILVA')]]);
+    const rows = [row('2026-12-05', 1500, 'despesa', 'COMPRA LOJA'), row('2026-12-06', 1600)];
+    expect([...matchPlanned(rows, [occ()], new Set(), last).keys()]).toEqual([1]);
+  });
+  it('sem pagamento importado: sem palavra do nome da conta na descrição, só valor a ±3%', () => {
+    const manual = occ({ name: 'Conta manual', amount: 87.65 });
+    const farmacia = (amount: number) => row('2026-12-07', amount, 'despesa', 'COMPRA FARMACIA DROGA RAIA');
+    expect(matchPlanned([farmacia(95.1)], [manual], new Set()).size).toBe(0);
+    expect(matchPlanned([farmacia(90)], [manual], new Set()).size).toBe(1);
+  });
+  it('sem pagamento importado: palavra útil do nome da conta libera os ±15%', () => {
+    const luz = occ({ name: 'Conta de luz', amount: 200 });
+    expect(matchPlanned([row('2026-12-07', 225, 'despesa', 'DEB AUT LUZ CEMIG')], [luz], new Set()).size).toBe(1);
+    expect(matchPlanned([row('2026-12-07', 225, 'despesa', 'DEB AUT CEMIG')], [luz], new Set()).size).toBe(0);
+    // "conta" é palavra de extrato, não identifica a conta.
+    expect(matchPlanned([row('2026-12-07', 225, 'despesa', 'PAGAMENTO CONTA 0412')], [luz], new Set()).size).toBe(0);
+  });
+  it('a linha com o nome da conta vence a de valor mais próximo sem ele', () => {
+    const rows = [row('2026-12-05', 1500, 'despesa', 'PIX ENVIADO IMOBILIARIA'), row('2026-12-06', 1600, 'despesa', 'BOLETO ALUGUEL APTO')];
+    expect([...matchPlanned(rows, [occ()], new Set()).keys()]).toEqual([1]);
   });
 });
 

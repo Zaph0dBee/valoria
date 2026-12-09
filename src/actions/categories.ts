@@ -46,6 +46,17 @@ const SubcategoryUpdateSchema = PlanningFieldsSchema.extend({
   group_override: GroupSchema.nullable().optional(),
 }).refine((value) => Object.keys(value).length > 0, 'Nenhum campo para atualizar');
 
+/** Planejamento de uma categoria ou subcategoria recém-criada (os defaults do banco). */
+const BLANK_PLANNING = {
+  planned_amount: null,
+  recurrence: 'none',
+  day_of_month: null,
+  expense_nature: null,
+  include_in_budget: true,
+  planning_notes: null,
+  default_reserve_id: null,
+} as const;
+
 function revalidateCategoryViews() {
   revalidatePath('/categorias');
   revalidatePath('/dashboard');
@@ -83,16 +94,38 @@ export async function createCategory(input: z.infer<typeof CategorySchema>) {
   const { supabase, user } = await getAuthenticatedClient();
   if (!user) return { error: 'Não autenticado' };
 
+  const group = parsed.data.kind === 'reserva' ? 'construcao' : null;
   const { error, data } = await supabase
     .from('categories')
-    .insert({
-      ...parsed.data,
-      user_id: user.id,
-      group: parsed.data.kind === 'reserva' ? 'construcao' : null,
-    })
+    .insert({ ...parsed.data, user_id: user.id, group })
     .select()
     .single();
 
+  if (error?.code === '23505') {
+    // A chave (perfil, nome, tipo) inclui as arquivadas: recriar o nome reativa a categoria, mas como
+    // nova (o que o formulário escolheu, sem imposto, "fora do resultado" ou planejamento antigos).
+    const { data: restored, error: restoreError } = await supabase
+      .from('categories')
+      .update({
+        ...BLANK_PLANNING,
+        color: parsed.data.color,
+        group,
+        is_tax: false,
+        exclude_from_result: false,
+        archived: false,
+      })
+      .eq('profile_id', parsed.data.profile_id)
+      .eq('name', parsed.data.name)
+      .eq('kind', parsed.data.kind)
+      .eq('user_id', user.id)
+      .eq('archived', true)
+      .select()
+      .maybeSingle();
+    if (restoreError) return { error: restoreError.message };
+    if (!restored) return { error: 'Já existe uma categoria com esse nome' };
+    revalidateCategoryViews();
+    return { ok: true, category: restored };
+  }
   if (error) return { error: error.message };
   revalidateCategoryViews();
   return { ok: true, category: data };
@@ -191,7 +224,22 @@ export async function createSubcategory(input: z.infer<typeof SubcategorySchema>
     user_id: user.id,
   });
 
-  if (error) return { error: error.message };
+  if (error?.code === '23505') {
+    // A chave (categoria, nome) inclui as arquivadas: recriar o nome reativa a subcategoria, como nova.
+    const { data: restored, error: restoreError } = await supabase
+      .from('subcategories')
+      .update({ ...BLANK_PLANNING, group_override: null, archived: false })
+      .eq('category_id', parsed.data.category_id)
+      .eq('name', parsed.data.name)
+      .eq('user_id', user.id)
+      .eq('archived', true)
+      .select('id')
+      .maybeSingle();
+    if (restoreError) return { error: restoreError.message };
+    if (!restored) return { error: 'Já existe uma subcategoria com esse nome' };
+  } else if (error) {
+    return { error: error.message };
+  }
   revalidateCategoryViews();
   return { ok: true };
 }

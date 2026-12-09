@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { applySuggestions, applyToSame, invertSigns, looksLikeCardBill, type ReviewRow } from './import-review';
+import type { RowSuggestion } from '@/actions/suggestions';
+import {
+  applySuggestions,
+  applyToSame,
+  invertSigns,
+  isCardBillPayment,
+  looksLikeCardBill,
+  type ReviewRow,
+} from './import-review';
 
 const row = (over: Partial<ReviewRow> = {}): ReviewRow => ({
   occurred_on: '2026-12-01',
@@ -9,6 +17,17 @@ const row = (over: Partial<ReviewRow> = {}): ReviewRow => ({
   direction: 'out',
   ...over,
 });
+
+const sug = (over: Partial<RowSuggestion> = {}): RowSuggestion => ({
+  category_id: null,
+  subcategory_id: null,
+  origem: null,
+  conta: null,
+  duplicada: false,
+  transferencia: null,
+  ...over,
+});
+const luz = { rule_id: 'r', name: 'Luz', occurrence_date: '2026-12-05', category_id: 'c', subcategory_id: null };
 
 describe('invertSigns', () => {
   it('troca receita/despesa e direção, limpa categoria, vínculo e tocados', () => {
@@ -43,9 +62,9 @@ describe('applySuggestions', () => {
   it('preenche só linhas não tocadas e marca a conta', () => {
     const rows = [row(), row({ touched: true, category_id: 'mine' }), row({ kind: 'transferencia' })];
     const out = applySuggestions(rows, [
-      { category_id: 'a', subcategory_id: null, origem: 'regra', conta: null },
-      { category_id: 'b', subcategory_id: null, origem: 'historico', conta: { rule_id: 'r', name: 'Luz', occurrence_date: '2026-12-05', category_id: 'c' } },
-      { category_id: null, subcategory_id: null, origem: null, conta: null },
+      sug({ category_id: 'a', origem: 'regra' }),
+      sug({ category_id: 'b', origem: 'historico', conta: luz }),
+      sug(),
     ]);
     expect(out[0]).toMatchObject({ category_id: 'a', origem: 'regra' });
     expect(out[1]).toMatchObject({ category_id: 'mine', recurring_rule_id: 'r', recurring_occurrence_date: '2026-12-05', conta: { name: 'Luz' } });
@@ -54,23 +73,56 @@ describe('applySuggestions', () => {
 
   it('não re-marca conta que a pessoa desmarcou', () => {
     const conta = { rule_id: 'r', name: 'Luz', occurrence_date: '2026-12-05' };
-    const sug = { category_id: null, subcategory_id: null, origem: null, conta: { ...conta, category_id: 'c' } };
     const [dismissed, keptTouched] = applySuggestions(
       [
         row({ conta, contaDismissed: true, recurring_rule_id: null, recurring_occurrence_date: null }),
         row({ touched: true, conta, recurring_rule_id: 'r', recurring_occurrence_date: '2026-12-05' }),
       ],
-      [sug, { ...sug, conta: { ...sug.conta, rule_id: 'outra' } }],
+      [sug({ conta: luz }), sug({ conta: { ...luz, rule_id: 'outra' } })],
     );
     expect(dismissed.recurring_rule_id ?? null).toBeNull();
+    expect(dismissed.category_id ?? null).toBeNull();
     expect(keptTouched.recurring_rule_id).toBe('r');
   });
 
   it('sem sugestão de categoria usa a da conta', () => {
-    const [r] = applySuggestions([row()], [
-      { category_id: null, subcategory_id: null, origem: null, conta: { rule_id: 'r', name: 'Luz', occurrence_date: '2026-12-05', category_id: 'c' } },
-    ]);
+    const [r] = applySuggestions([row()], [sug({ conta: luz })]);
     expect(r).toMatchObject({ category_id: 'c', origem: null });
+  });
+
+  it('linha ligada a uma conta com categoria: a da conta vence a sugerida', () => {
+    const aluguel = { ...luz, name: 'Aluguel', category_id: 'moradia', subcategory_id: 'aluguel' };
+    const [r] = applySuggestions([row()], [sug({ category_id: 'mercado', origem: 'historico', conta: aluguel })]);
+    expect(r).toMatchObject({ category_id: 'moradia', subcategory_id: 'aluguel', origem: null, recurring_rule_id: 'r' });
+  });
+
+  it('copia duplicada', () => {
+    const out = applySuggestions([row(), row({ kind: 'transferencia' })], [sug({ duplicada: true }), sug()]);
+    expect(out.map((r) => r.duplicada)).toEqual([true, false]);
+  });
+
+  it('transferência já lançada pelo outro perfil: linha não mexida vira transferência', () => {
+    const transferencia = { profile_id: 'loja', reason: 'pro_labore' as const };
+    const [r, mine] = applySuggestions(
+      [
+        row({ kind: 'receita', direction: 'in', category_id: 'x', origem: 'regra', recurring_rule_id: 'r', recurring_occurrence_date: '2026-12-05', conta: luz }),
+        row({ kind: 'receita', touched: true, category_id: 'salario' }),
+      ],
+      [sug({ category_id: 'x', transferencia }), sug({ transferencia })],
+    );
+    expect(r).toMatchObject({
+      kind: 'transferencia',
+      direction: 'in',
+      transfer_profile_id: 'loja',
+      transfer_reason: 'pro_labore',
+      category_id: null,
+      subcategory_id: null,
+      origem: null,
+      recurring_rule_id: null,
+      recurring_occurrence_date: null,
+      conta: null,
+    });
+    expect(mine).toMatchObject({ kind: 'receita', category_id: 'salario' });
   });
 });
 
@@ -78,17 +130,17 @@ describe('applySuggestions com resposta atrasada', () => {
   it('ignora linhas cujo tipo mudou desde o envio', () => {
     const sent = [row(), row()];
     const now = [row({ kind: 'receita' }), row()];
-    const sug = { category_id: 'a', subcategory_id: null, origem: 'regra' as const, conta: { rule_id: 'r', name: 'Luz', occurrence_date: '2026-12-05', category_id: 'a' } };
-    const out = applySuggestions(now, [sug, sug], sent);
+    const s = sug({ category_id: 'a', origem: 'regra', conta: { ...luz, category_id: 'a' }, transferencia: { profile_id: 'loja', reason: 'outro' } });
+    const out = applySuggestions(now, [s, s], sent);
     expect(out[0].category_id ?? null).toBeNull();
     expect(out[0].recurring_rule_id ?? null).toBeNull();
-    expect(out[1].category_id).toBe('a');
+    expect(out[1].kind).toBe('transferencia');
   });
 });
 
 describe('subcategoria', () => {
   it('sugestão traz a subcategoria junto com a categoria', () => {
-    const [a] = applySuggestions([row()], [{ category_id: 'cat', subcategory_id: 'sub', origem: 'historico', conta: null }]);
+    const [a] = applySuggestions([row()], [sug({ category_id: 'cat', subcategory_id: 'sub', origem: 'historico' })]);
     expect(a).toMatchObject({ category_id: 'cat', subcategory_id: 'sub' });
   });
   it('escolher subcategoria vale para as linhas iguais; trocar a categoria limpa', () => {
@@ -108,5 +160,39 @@ describe('subcategoria', () => {
     expect(looksLikeCardBill(fatura.slice(0, 4))).toBe(false);
     const extrato = [...Array(5)].map((_, i) => row({ kind: i < 3 ? 'receita' : 'despesa' }));
     expect(looksLikeCardBill(extrato)).toBe(false);
+  });
+});
+
+describe('isCardBillPayment', () => {
+  it('reconhece pagamento de fatura de cartão', () => {
+    for (const d of ['PAGTO FATURA', 'Pagamento de fatura', 'PAG. FATURA NUBANK', 'PAGAMENTO DA FATURA', 'Fatura do cartão', 'FATURA CARTAO VISA']) {
+      expect(isCardBillPayment(d), d).toBe(true);
+    }
+    for (const d of ['COMPRA SUPERMERCADO', 'PAGAMENTO BOLETO ESCOLA', 'FATURAMENTO LOJA']) {
+      expect(isCardBillPayment(d), d).toBe(false);
+    }
+  });
+
+  it('conta de consumo paga como "fatura" não é cartão', () => {
+    for (const d of ['PAGAMENTO FATURA VIVO', 'PAG FATURA CLARO', 'PAGTO FATURA ENERGIA', 'PAG FATURA 0412 VIVO', 'PAGAMENTO FATURA INTERNET']) {
+      expect(isCardBillPayment(d), d).toBe(false);
+    }
+  });
+
+  it('cartão de crédito, bandeira, emissor ou "fatura" só com número/data', () => {
+    for (const d of [
+      'PAG CARTAO CREDITO',
+      'PAGAMENTO CARTAO DE CREDITO',
+      'PGTO CARTÃO CRÉDITO',
+      'PAGAMENTO FATURA 12/2026',
+      'PAG FATURA - ITAUCARD',
+      'PAGTO FATURA C6',
+      'PAGTO FATURA 341 ITAU',
+      'PAGAMENTO FATURA MERCADO PAGO',
+      'FATURA MASTERCARD',
+      'DEB AUT FATURA DE CARTAO',
+    ]) {
+      expect(isCardBillPayment(d), d).toBe(true);
+    }
   });
 });

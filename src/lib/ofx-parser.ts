@@ -1,4 +1,5 @@
 import type { ParsedRow } from '@/actions/imports';
+import { parseMoney } from '@/lib/money';
 
 // Parser OFX simples — cobre o formato SGML padrão dos bancos brasileiros
 export function parseOFX(ofxText: string): {
@@ -39,8 +40,10 @@ export function parseOFX(ofxText: string): {
     if (!dateMatch) continue;
     const occurred_on = `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}`;
 
-    const value = parseFloat(amt.replace(',', '.'));
-    if (isNaN(value) || value === 0) continue;
+    // No padrão OFX um separador só é sempre o decimal ("1.500" = 1,5); com milhar ("-1.234,56") decide o parseMoney.
+    const s = amt.replace(/^\+/, '');
+    const value = /^-?\d+[.,]\d+$/.test(s) ? Number(s.replace(',', '.')) : parseMoney(s);
+    if (value == null || value === 0) continue;
 
     rows.push({
       occurred_on,

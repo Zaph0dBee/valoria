@@ -37,13 +37,15 @@ export default async function ContasPage({
           .in('profile_id', scopeIds)
           .in('kind', ['despesa', 'receita'])
           .not('day_of_month', 'is', null)
-          .order('name'),
+          .order('name')
+          .throwOnError(),
         supabase
           .from('categories')
           .select('id, profile_id, name, kind')
           .in('profile_id', scopeIds)
           .eq('archived', false)
-          .order('sort_order'),
+          .order('sort_order')
+          .throwOnError(),
       ])
     : [{ data: [] }, { data: [] }];
 
@@ -60,6 +62,7 @@ export default async function ContasPage({
         .in('recurring_rule_id', ids)
         .gte('recurring_occurrence_date', start)
         .lte('recurring_occurrence_date', end)
+        .throwOnError()
     : { data: [] };
   const paidTxs = (paidRows ?? []).map((t) => ({
     id: t.id,

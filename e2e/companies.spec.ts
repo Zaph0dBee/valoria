@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { RUN_ID, acceptDialogs, deleteTransactionsContaining } from './helpers';
+import { RUN_ID, acceptDialogs, deleteTransactionsContaining, gotoApp } from './helpers';
 
 const COMPANY = `Empresa ${RUN_ID}`;
 
@@ -14,7 +14,7 @@ async function switchProfile(page: Page, label: string | RegExp) {
 
 async function deleteCompanyByName(page: Page, name: string) {
   acceptDialogs(page);
-  await page.goto('/empresas');
+  await gotoApp(page, '/empresas');
   const button = page.getByRole('button', { name: `Excluir ${name}` });
   if ((await button.count()) > 0) {
     await button.click();
@@ -24,7 +24,7 @@ async function deleteCompanyByName(page: Page, name: string) {
 
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage({ storageState: 'e2e/.auth/user.json' });
-  await page.goto('/empresas');
+  await gotoApp(page, '/empresas');
   await page.getByRole('button', { name: /Nova empresa|Cadastrar empresa/ }).first().click();
   await page.getByLabel('Nome da empresa').fill(COMPANY);
   await page.getByRole('button', { name: 'Cadastrar empresa' }).last().click();
@@ -35,7 +35,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async ({ browser }) => {
   const page = await browser.newPage({ storageState: 'e2e/.auth/user.json' });
   // Lançamentos da empresa só aparecem nela ou no Consolidado: limpa a partir do Consolidado.
-  await page.goto('/transacoes');
+  await gotoApp(page, '/transacoes');
   await switchProfile(page, 'Consolidado').catch(() => undefined);
   await deleteTransactionsContaining(page, RUN_ID);
   await switchProfile(page, 'Você (PF)').catch(() => undefined);
@@ -44,7 +44,7 @@ test.afterAll(async ({ browser }) => {
 });
 
 test('painel por perfil', async ({ page }) => {
-  await page.goto('/dashboard');
+  await gotoApp(page, '/dashboard');
   await switchProfile(page, 'Você (PF)');
   await expect(page.getByText(/painel · você \(pf\)/i)).toBeVisible();
   await expect(page.getByText('Meu dinheiro está indo para onde eu quero?')).toBeVisible();
@@ -61,7 +61,7 @@ test('painel por perfil', async ({ page }) => {
 });
 
 test('categorias por perfil', async ({ page }) => {
-  await page.goto('/categorias');
+  await gotoApp(page, '/categorias');
   await switchProfile(page, COMPANY);
   await expect(page.getByRole('button', { name: 'Impostos (DAS/Simples)' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Casa', exact: true })).toHaveCount(0);
@@ -78,9 +78,9 @@ test('categorias por perfil', async ({ page }) => {
 
 test('lançamento na empresa não aparece na PF', async ({ page }) => {
   const description = `Despesa ${RUN_ID}`;
-  await page.goto('/transacoes');
+  await gotoApp(page, '/transacoes');
   await switchProfile(page, COMPANY);
-  await page.goto('/transacoes?new=1&kind=despesa');
+  await gotoApp(page, '/transacoes?new=1&kind=despesa');
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Valor (R$)').fill('100,00');
   await dialog.getByLabel('Descrição').fill(description);
@@ -101,7 +101,7 @@ test('lançamento na empresa não aparece na PF', async ({ page }) => {
 });
 
 test('consolidado pede perfil', async ({ page }) => {
-  await page.goto('/transacoes');
+  await gotoApp(page, '/transacoes');
   await switchProfile(page, 'Consolidado');
   await page.getByRole('button', { name: 'Novo lançamento' }).first().click();
   const dialog = page.getByRole('dialog');
@@ -125,31 +125,31 @@ test('mesmo CSV em perfis diferentes', async ({ page }) => {
     buffer: Buffer.from(`Data;Descrição;Valor\n02/11/2026;${description};-12,34\n`, 'latin1'),
   };
   const importInto = async (profile: string) => {
-    await page.goto('/importar');
+    await gotoApp(page, '/importar');
     await page.locator('input[type=file]').setInputFiles(file);
     const select = page.getByRole('combobox', { name: 'De quem é este extrato?' });
     await expect(select).toContainText(profile);
     await page.getByRole('button', { name: 'Importar 1' }).click();
   };
 
-  await page.goto('/importar');
+  await gotoApp(page, '/importar');
   await switchProfile(page, 'Você (PF)');
   await importInto('Você (PF)');
   await expect(page.getByText('1 lançamento importado', { exact: true })).toBeVisible();
 
-  await page.goto('/importar');
+  await gotoApp(page, '/importar');
   await switchProfile(page, COMPANY);
   await importInto(COMPANY);
   await expect(page.getByText('1 lançamento importado', { exact: true })).toBeVisible();
 
   await importInto(COMPANY);
   await expect(page.getByText('Nada novo para importar', { exact: true })).toBeVisible();
-  await page.goto('/importar');
+  await gotoApp(page, '/importar');
   await switchProfile(page, 'Você (PF)');
 });
 
 test('importar acompanha a troca de perfil no topo', async ({ page }) => {
-  await page.goto('/importar');
+  await gotoApp(page, '/importar');
   await switchProfile(page, 'Você (PF)');
   await switchProfile(page, COMPANY);
   await page.locator('input[type=file]').setInputFiles({
@@ -166,7 +166,8 @@ async function createTransaction(
   page: Page,
   opts: { kind: 'Receita' | 'Despesa' | 'Transferência'; amount: string; description: string; date: string; reason?: string; to?: string },
 ) {
-  await page.goto('/transacoes');
+  // Pela busca, a lista mostra o lançamento novo mesmo quando a data é de outro mês.
+  await gotoApp(page, `/transacoes?q=${encodeURIComponent(opts.description)}`);
   await page.getByRole('button', { name: 'Novo lançamento' }).first().click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: opts.kind, exact: true }).click();
@@ -186,7 +187,7 @@ async function createTransaction(
 }
 
 test('pró-labore aparece na PF e não duplica no consolidado', async ({ page }) => {
-  await page.goto('/transacoes');
+  await gotoApp(page, '/transacoes');
   await switchProfile(page, COMPANY);
   await createTransaction(page, { kind: 'Receita', amount: '10.000,00', description: `Venda ${RUN_ID}`, date: '2026-01-10' });
   await createTransaction(page, {
@@ -194,7 +195,7 @@ test('pró-labore aparece na PF e não duplica no consolidado', async ({ page })
     amount: '3.000,00', description: `Pró-labore ${RUN_ID}`, date: '2026-01-15',
   });
 
-  await page.goto('/dashboard?y=2026&m=1');
+  await gotoApp(page, '/dashboard?y=2026&m=1');
   await expect(page.getByTestId('summary-resultado')).toContainText('R$ 7.000,00');
   // O card da empresa fecha a conta: entradas − saídas − pró-labore = resultado.
   await expect(page.getByTestId('summary-pró-labore')).toContainText('R$ 3.000,00');
@@ -211,7 +212,7 @@ test('pró-labore aparece na PF e não duplica no consolidado', async ({ page })
 
 test('transferência pró-labore aparece nos dois perfis', async ({ page }) => {
   const description = `Transf ${RUN_ID}`;
-  await page.goto('/transacoes');
+  await gotoApp(page, '/transacoes');
   await switchProfile(page, COMPANY);
   await createTransaction(page, {
     kind: 'Transferência', reason: 'Pró-labore', to: 'Você (PF)',
@@ -229,7 +230,8 @@ test('transferência pró-labore aparece nos dois perfis', async ({ page }) => {
 test('apagar transferência some dos dois perfis', async ({ page }) => {
   const description = `Transf ${RUN_ID}`;
   acceptDialogs(page);
-  await page.goto('/transacoes');
+  // A transferência é de fevereiro: pela busca ela aparece (e some) em qualquer mês.
+  await gotoApp(page, `/transacoes?q=${encodeURIComponent(description)}`);
   await switchProfile(page, COMPANY);
   await page.getByRole('button', { name: `Apagar ${description}` }).click();
   await expect(page.getByRole('row', { name: new RegExp(description) })).toHaveCount(0);
@@ -241,7 +243,7 @@ test('mesma transferência nos dois extratos não duplica', async ({ page }) => 
   const out = `Prolabore saida ${RUN_ID}`;
   const incoming = `Prolabore entrada ${RUN_ID}`;
   const importTransfer = async (profile: string, other: string, line: string, description: string) => {
-    await page.goto('/importar');
+    await gotoApp(page, '/importar');
     await switchProfile(page, profile);
     await page.locator('input[type=file]').setInputFiles({
       name: `transf-${RUN_ID}.csv`,
@@ -263,7 +265,9 @@ test('mesma transferência nos dois extratos não duplica', async ({ page }) => 
   await importTransfer('Você (PF)', COMPANY, `07/01/2026;${incoming};3.000,00`, incoming);
   await expect(page.getByText('Nada novo para importar', { exact: true })).toBeVisible();
 
-  await page.goto('/transacoes');
+  // Busca pelo RUN_ID (janeiro, todos os meses): a lista que mostra a saída também mostraria
+  // a entrada se ela tivesse sido gravada, então o toHaveCount(0) vale de verdade.
+  await gotoApp(page, `/transacoes?q=${encodeURIComponent(RUN_ID)}`);
   await expect(page.getByRole('row', { name: new RegExp(out) })).toContainText('+R$ 3.000,00');
   await expect(page.getByRole('row', { name: new RegExp(incoming) })).toHaveCount(0);
 });
@@ -271,7 +275,7 @@ test('mesma transferência nos dois extratos não duplica', async ({ page }) => 
 test('sugestão de lucro registra em 1 clique', async ({ page }) => {
   // Abril/2026 está vazio na empresa; fora do mês atual o lucro entra no último dia do mês visto.
   const day = '2026-04-20';
-  await page.goto('/transacoes');
+  await gotoApp(page, '/transacoes');
   await switchProfile(page, COMPANY);
   await createTransaction(page, { kind: 'Receita', amount: '8.400,00', description: `Venda abril ${RUN_ID}`, date: day });
   await createTransaction(page, {
@@ -279,7 +283,7 @@ test('sugestão de lucro registra em 1 clique', async ({ page }) => {
     amount: '3.000,00', description: `Pró-labore abril ${RUN_ID}`, date: day,
   });
 
-  await page.goto('/dashboard?y=2026&m=4');
+  await gotoApp(page, '/dashboard?y=2026&m=4');
   const card = page.getByTestId('company-disponivel');
   await expect(card).toContainText('Disponível para distribuir');
   await expect(card).toContainText('R$ 5.400,00');
@@ -288,7 +292,8 @@ test('sugestão de lucro registra em 1 clique', async ({ page }) => {
   await expect(card).toContainText('R$ 0,00');
   await expect(page.getByRole('button', { name: /Registrar lucro de/ })).toHaveCount(0);
 
-  await page.goto('/transacoes');
+  // O lucro é de abril e a descrição dele leva o nome da empresa ("Lucros de abril de 2026 · …").
+  await gotoApp(page, `/transacoes?q=${encodeURIComponent(COMPANY)}`);
   await switchProfile(page, 'Você (PF)');
   const row = page.getByRole('row', { name: new RegExp(`Lucros · ${COMPANY}`) });
   await expect(row).toContainText('+R$ 5.400,00');
@@ -298,12 +303,12 @@ test('sugestão de lucro registra em 1 clique', async ({ page }) => {
 const DUPLICATE_PROFIT = 'Este lucro já foi registrado. Atualize a página para ver o disponível.';
 
 test('cliques simultâneos em várias abas registram o lucro uma vez só', async ({ page, context }) => {
-  await page.goto('/transacoes');
+  await gotoApp(page, '/transacoes');
   await switchProfile(page, COMPANY);
   await createTransaction(page, { kind: 'Receita', amount: '700,00', description: `Venda junho ${RUN_ID}`, date: '2026-06-10' });
 
   const tabs = [page, ...(await Promise.all([1, 2, 3].map(() => context.newPage())))];
-  await Promise.all(tabs.map((tab) => tab.goto('/dashboard?y=2026&m=6')));
+  await Promise.all(tabs.map((tab) => gotoApp(tab, '/dashboard?y=2026&m=6')));
   const buttons = tabs.map((tab) => tab.getByRole('button', { name: 'Registrar lucro de R$ 700,00' }));
   await Promise.all(buttons.map((b) => b.waitFor()));
   await Promise.all(buttons.map((b) => b.click()));
@@ -318,10 +323,10 @@ test('cliques simultâneos em várias abas registram o lucro uma vez só', async
 });
 
 test('queda de conexão ao registrar lucro mostra aviso', async ({ page }) => {
-  await page.goto('/transacoes');
+  await gotoApp(page, '/transacoes');
   await switchProfile(page, COMPANY);
   await createTransaction(page, { kind: 'Receita', amount: '300,00', description: `Venda julho ${RUN_ID}`, date: '2026-07-10' });
-  await page.goto('/dashboard?y=2026&m=7');
+  await gotoApp(page, '/dashboard?y=2026&m=7');
   await page.route('**/dashboard**', (route) =>
     route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.continue(),
   );
@@ -332,13 +337,13 @@ test('queda de conexão ao registrar lucro mostra aviso', async ({ page }) => {
 });
 
 test('lucro sugerido não é registrado duas vezes em duas abas', async ({ page, context }) => {
-  await page.goto('/transacoes');
+  await gotoApp(page, '/transacoes');
   await switchProfile(page, COMPANY);
   await createTransaction(page, { kind: 'Receita', amount: '1.000,00', description: `Venda maio ${RUN_ID}`, date: '2026-05-10' });
 
   const other = await context.newPage();
-  await page.goto('/dashboard?y=2026&m=5');
-  await other.goto('/dashboard?y=2026&m=5');
+  await gotoApp(page, '/dashboard?y=2026&m=5');
+  await gotoApp(other, '/dashboard?y=2026&m=5');
   await page.getByRole('button', { name: 'Registrar lucro de R$ 1.000,00' }).click();
   await expect(page.getByText('Lucro registrado', { exact: true })).toBeVisible();
 
@@ -353,10 +358,10 @@ test('lucro sugerido não é registrado duas vezes em duas abas', async ({ page,
 });
 
 test('resultado negativo não sugere lucro', async ({ page }) => {
-  await page.goto('/transacoes');
+  await gotoApp(page, '/transacoes');
   await switchProfile(page, COMPANY);
   await createTransaction(page, { kind: 'Despesa', amount: '100,00', description: `Custo marco ${RUN_ID}`, date: '2026-03-10' });
-  await page.goto('/dashboard?y=2026&m=3');
+  await gotoApp(page, '/dashboard?y=2026&m=3');
   const card = page.getByTestId('company-disponivel');
   await expect(card).toContainText('Sem lucro para distribuir');
   await expect(page.getByRole('button', { name: /Registrar lucro de/ })).toHaveCount(0);
@@ -364,7 +369,7 @@ test('resultado negativo não sugere lucro', async ({ page }) => {
 });
 
 test('marcar categoria da empresa como imposto', async ({ page }) => {
-  await page.goto('/categorias');
+  await gotoApp(page, '/categorias');
   await switchProfile(page, COMPANY);
   await expect(page.getByTestId('tax-badge-Impostos (DAS/Simples)')).toBeVisible();
   await expect(page.getByTestId('tax-badge-Contabilidade')).toHaveCount(0);
@@ -383,7 +388,7 @@ test('marcar categoria da empresa como imposto', async ({ page }) => {
 test('relatórios comparam perfis e exportam CSV', async ({ page }) => {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
   const description = `Relatorio ${RUN_ID}`;
-  await page.goto('/transacoes');
+  await gotoApp(page, '/transacoes');
   await switchProfile(page, COMPANY);
   await createTransaction(page, { kind: 'Receita', amount: '250,00', description, date: today });
 

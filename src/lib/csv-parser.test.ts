@@ -64,6 +64,35 @@ describe('parseCSV', () => {
     ]);
   });
 
+  it('pula linhas de total, mas não lojas que começam com "Total"', () => {
+    const csv = [
+      'Data;Descrição;Valor',
+      '05/11/2026;TOTAL ATACADO;-320,00',
+      '06/11/2026;Total Pass;-129,90',
+      '06/11/2026;Total;-449,90',
+      '06/11/2026;Total do dia;-449,90',
+      '30/11/2026;TOTAL GERAL;-449,90',
+      '30/11/2026;Total de saídas;-449,90',
+      '30/11/2026;Total créditos;0,01',
+      '30/11/2026;Total do período:;-449,89',
+      '30/11/2026;Total: R$ 449,89;-449,89',
+    ].join('\n');
+    expect(parseCSV(csv).rows.map((r) => r.description)).toEqual(['TOTAL ATACADO', 'Total Pass']);
+  });
+
+  it('pula linhas de saldo, mas não lojas como "Sal do Mar" e "Balance Academia"', () => {
+    const csv = [
+      'Data;Descrição;Valor',
+      '05/11/2026;SAL DO MAR RESTAURANTE;-80,00',
+      '06/11/2026;BALANCE ACADEMIA;-99,90',
+      '06/11/2026;Saldo do dia;-179,90',
+      '30/11/2026;S A L D O;1.000,00',
+      '30/11/2026;Balance:;1.000,00',
+      '30/11/2026;BALANCE;1.000,00',
+    ].join('\n');
+    expect(parseCSV(csv).rows.map((r) => r.description)).toEqual(['SAL DO MAR RESTAURANTE', 'BALANCE ACADEMIA']);
+  });
+
   it('valor com sufixo C/D, ano com 2 dígitos e hora junto da data', () => {
     const csv = 'dt;memo;valor\n05/11/26 14:30;Farmácia;45,00 D\n06/11/26;Estorno;45,00 C\n';
     expect(parseCSV(csv).rows.map(simple)).toEqual([

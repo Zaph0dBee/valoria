@@ -23,9 +23,11 @@ import {
 } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/components/ui/toaster';
-import { createTransaction, deleteTransaction, updateTransaction } from '@/actions/transactions';
+import { bulkSetCategory, createTransaction, deleteTransaction, updateTransaction } from '@/actions/transactions';
+import { createCategoryRule } from '@/actions/category-rules';
 import { suggestOne } from '@/actions/suggestions';
-import { formatDate, formatMoney, todayISO } from '@/lib/format';
+import { bulkTarget, commonRuleHint } from '@/lib/bulk-category';
+import { formatDate, formatMoney, lancamentos, todayISO } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { ProfileKind, TransactionKind } from '@/types/database';
 import { profileLabel } from '@/lib/profile-selection';
@@ -69,6 +71,9 @@ export type InitialBill = {
 
 type BillLink = { rule_id: string; occurrence_date: string; name: string };
 
+/** "Criar regra" oferecido depois da categoria em massa. */
+type RuleOffer = { profile_id: string; category_id: string; subcategory_id: string | null; label: string; text: string };
+
 const billLabel = (link: BillLink) =>
   `Pago como: ${link.name} de ${formatDate(link.occurrence_date, { month: 'long' })}`;
 
@@ -86,6 +91,7 @@ const KIND_LABELS: Record<TransactionKind, string> = {
 
 export function TransactionsClient({
   initialTransactions,
+  emptyMessage,
   categories,
   subcategories,
   reserves,
@@ -98,8 +104,11 @@ export function TransactionsClient({
   showProfileField,
   showProfileTag,
   viewProfileId,
+  pagination,
 }: {
   initialTransactions: Tx[];
+  /** Texto da lista vazia (depende do mês e dos filtros). */
+  emptyMessage: string;
   categories: Cat[];
   subcategories: Sub[];
   reserves: ReserveOption[];
@@ -115,6 +124,8 @@ export function TransactionsClient({
   showProfileTag: boolean;
   /** Perfil da visão atual (null no Consolidado): define o sinal das transferências. */
   viewProfileId: string | null;
+  /** Navegação entre páginas, logo abaixo da lista (antes do espaço da barra fixa). */
+  pagination?: React.ReactNode;
 }) {
   const profileNames = Object.fromEntries(profiles.map((p) => [p.id, profileLabel(p)]));
   const transferOf = (tx: Tx) =>
@@ -168,6 +179,95 @@ export function TransactionsClient({
     }
   }
 
+  // Categoria em massa. Só linhas visíveis contam: uma linha apagada sai da seleção sozinha.
+  const [selected, setSelected] = React.useState<Set<string>>(() => new Set());
+  const [bulkCategoryId, setBulkCategoryId] = React.useState('');
+  const [bulkSubId, setBulkSubId] = React.useState('');
+  const [applying, setApplying] = React.useState(false);
+  const [ruleOffer, setRuleOffer] = React.useState<RuleOffer | null>(null);
+  const selectable = initialTransactions.filter((tx) => tx.kind !== 'transferencia');
+  const selectedRows = selectable.filter((tx) => selected.has(tx.id));
+  const allSelected = selectable.length > 0 && selectedRows.length === selectable.length;
+  const target = bulkTarget(selectedRows);
+  const bulkCategories = target
+    ? categories.filter((c) => c.kind === target.kind && c.profile_id === target.profile_id)
+    : [];
+  // Escolhas que não servem mais para a seleção atual (outro tipo/perfil) contam como vazias.
+  const bulkCategory = bulkCategories.find((c) => c.id === bulkCategoryId);
+  const bulkSubs = bulkCategory ? subcategories.filter((s) => s.category_id === bulkCategory.id) : [];
+  const bulkSub = bulkSubs.find((s) => s.id === bulkSubId);
+
+  function toggleRow(id: string, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  async function applyBulk() {
+    if (!target || !bulkCategory) return;
+    setApplying(true);
+    let res: Awaited<ReturnType<typeof bulkSetCategory>>;
+    try {
+      res = await bulkSetCategory({
+        ids: selectedRows.map((tx) => tx.id),
+        category_id: bulkCategory.id,
+        subcategory_id: bulkSub?.id ?? null,
+      });
+    } catch {
+      toast({
+        variant: 'destructive',
+        title: 'Erro',
+        description: 'Não foi possível aplicar a categoria. Verifique a conexão e tente de novo.',
+      });
+      return;
+    } finally {
+      setApplying(false);
+    }
+    if ('error' in res) {
+      toast({ variant: 'destructive', title: 'Erro', description: res.error });
+      return;
+    }
+    toast({ title: `${lancamentos(res.count)} atualizado${res.count === 1 ? '' : 's'}` });
+    const hint = commonRuleHint(selectedRows.map((tx) => tx.description));
+    setRuleOffer(
+      hint
+        ? {
+            profile_id: target.profile_id,
+            category_id: bulkCategory.id,
+            subcategory_id: bulkSub?.id ?? null,
+            label: bulkSub ? `${bulkCategory.name} › ${bulkSub.name}` : bulkCategory.name,
+            text: hint,
+          }
+        : null,
+    );
+    setSelected(new Set());
+    setBulkCategoryId('');
+    setBulkSubId('');
+    router.refresh();
+  }
+
+  async function saveRule() {
+    if (!ruleOffer) return;
+    const res = await createCategoryRule({
+      profile_id: ruleOffer.profile_id,
+      text: ruleOffer.text,
+      category_id: ruleOffer.category_id,
+      subcategory_id: ruleOffer.subcategory_id,
+    });
+    if ('error' in res) {
+      toast({ variant: 'destructive', title: 'Erro ao criar regra', description: res.error });
+      return;
+    }
+    toast({
+      title: 'Regra criada',
+      description: `"${res.pattern}" vai sugerir essa categoria nas próximas importações e lançamentos.`,
+    });
+    setRuleOffer(null);
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -177,21 +277,128 @@ export function TransactionsClient({
         </Button>
       </div>
 
+      {(selectedRows.length > 0 || ruleOffer) && (
+        // Presa no rodapé da tela: aparecer não empurra as linhas, então o clique seguinte no mesmo
+        // lugar não marca outra linha. No computador fica centrada sob a lista, longe das caixinhas.
+        <div className="fixed inset-x-3 bottom-3 z-30 space-y-2 rounded-lg border bg-background p-3 shadow-lg md:bottom-4 md:left-[16.5rem] md:right-6 md:mx-auto md:max-w-xl">
+          {selectedRows.length > 0 ? (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-medium" aria-live="polite">
+                  {selectedRows.length} selecionado{selectedRows.length === 1 ? '' : 's'}
+                </p>
+                <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+                  Limpar seleção
+                </Button>
+              </div>
+              {target ? (
+                <div className="flex flex-wrap gap-2">
+                  <Select
+                    value={bulkCategory?.id ?? ''}
+                    onValueChange={(value) => {
+                      setBulkCategoryId(value);
+                      setBulkSubId('');
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label="Categoria para os selecionados"
+                      className="w-auto min-w-[9rem] flex-1 sm:w-60 sm:flex-none"
+                    >
+                      <SelectValue placeholder="Escolha a categoria" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {bulkCategories.length === 0 && (
+                        <div className="px-2 py-3 text-sm text-muted-foreground">
+                          Nenhuma categoria de {KIND_LABELS[target.kind].toLowerCase()}
+                        </div>
+                      )}
+                      {bulkCategories.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          <span className="inline-flex items-center gap-2">
+                            <span className="swatch h-2 w-2 rounded-full" style={{ backgroundColor: c.color }} />
+                            {c.name}
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {bulkSubs.length > 0 && (
+                    <Select value={bulkSub?.id ?? 'none'} onValueChange={(value) => setBulkSubId(value === 'none' ? '' : value)}>
+                      <SelectTrigger
+                        aria-label="Subcategoria para os selecionados"
+                        className="w-auto min-w-[9rem] flex-1 sm:w-48 sm:flex-none"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Sem subcategoria</SelectItem>
+                        {bulkSubs.map((s) => (
+                          <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  <Button onClick={applyBulk} disabled={!bulkCategory || applying} className="shrink-0">
+                    {applying ? 'Aplicando…' : 'Aplicar'}
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Para aplicar uma categoria, selecione só receitas, só despesas ou só aportes
+                  {showProfileTag ? ' de um mesmo perfil' : ''}.
+                </p>
+              )}
+            </>
+          ) : ruleOffer && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span id="rule-offer" className="inline-flex flex-wrap items-center gap-2">
+                <span>
+                  Sempre usar <strong className="font-medium">{ruleOffer.label}</strong> para descrições com
+                </span>
+                <Input
+                  value={ruleOffer.text}
+                  onChange={(e) => setRuleOffer({ ...ruleOffer, text: e.target.value })}
+                  aria-label="Trecho da descrição para a regra"
+                  className="h-9 w-40"
+                />
+              </span>
+              {/* O botão "Aplicar" sumiu: o foco vem para cá em vez de se perder. */}
+              <Button size="sm" onClick={saveRule} autoFocus aria-describedby="rule-offer">
+                Criar regra
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setRuleOffer(null)}>
+                Agora não
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
       {initialTransactions.length === 0 ? (
         <div className="border border-dashed rounded-lg py-16 text-center">
-          <p className="text-sm text-muted-foreground mb-4">
-            Nenhum lançamento ainda. Comece agora.
-          </p>
-          <Button onClick={openNew}>
-            <Plus className="h-4 w-4" />
-            Primeiro lançamento
-          </Button>
+          <p className="text-sm text-muted-foreground">{emptyMessage}</p>
         </div>
       ) : (
         <div className="border rounded-lg overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10 p-0 sm:pl-2">
+                  {/* A label inteira (40×44px) é o alvo do toque, não só a caixinha de 16px. */}
+                  <label className="flex h-11 w-10 cursor-pointer items-center justify-center">
+                    <input
+                      type="checkbox"
+                      aria-label="Selecionar todos"
+                      checked={allSelected}
+                      ref={(el) => {
+                        if (el) el.indeterminate = selectedRows.length > 0 && !allSelected;
+                      }}
+                      onChange={(e) => setSelected(new Set(e.target.checked ? selectable.map((tx) => tx.id) : []))}
+                      disabled={selectable.length === 0}
+                      className="h-4 w-4 accent-current"
+                    />
+                  </label>
+                </TableHead>
                 <TableHead className="hidden sm:table-cell w-[100px]">Data</TableHead>
                 <TableHead>Descrição</TableHead>
                 <TableHead className="hidden sm:table-cell">Categoria / destino</TableHead>
@@ -201,11 +408,25 @@ export function TransactionsClient({
             </TableHeader>
             <TableBody>
               {initialTransactions.map((tx) => (
-                <TableRow key={tx.id}>
+                <TableRow key={tx.id} data-state={selected.has(tx.id) ? 'selected' : undefined}>
+                  <TableCell className="p-0 sm:pl-2">
+                    {tx.kind !== 'transferencia' && (
+                      <label className="flex h-11 w-10 cursor-pointer items-center justify-center">
+                        <input
+                          type="checkbox"
+                          aria-label={`Selecionar ${tx.description}`}
+                          checked={selected.has(tx.id)}
+                          onChange={(e) => toggleRow(tx.id, e.target.checked)}
+                          className="h-4 w-4 accent-current"
+                        />
+                      </label>
+                    )}
+                  </TableCell>
                   <TableCell className="hidden sm:table-cell num text-muted-foreground text-xs">
                     {formatDate(tx.occurred_on, { day: '2-digit', month: '2-digit', year: '2-digit' })}
                   </TableCell>
-                  <TableCell className="font-medium pr-2 sm:pr-4">
+                  {/* Palavra longa quebra no celular: a coluna da seleção não empurra valor e ações para fora. */}
+                  <TableCell className="font-medium pl-1 pr-2 sm:px-4 [overflow-wrap:anywhere]">
                     {tx.description}
                     <span className="sm:hidden mt-1 block text-[11px] font-normal text-muted-foreground num">
                       {formatDate(tx.occurred_on, { day: '2-digit', month: '2-digit', year: '2-digit' })}
@@ -290,6 +511,9 @@ export function TransactionsClient({
           </Table>
         </div>
       )}
+      {pagination}
+      {/* Espaço para a barra fixa não cobrir as últimas linhas nem as páginas. */}
+      {(selectedRows.length > 0 || ruleOffer) && <div className="h-40" aria-hidden />}
 
       <TransactionDialog
         open={open}
@@ -451,11 +675,15 @@ function TransactionDialog({
       recurring_occurrence_date: link?.occurrence_date ?? null,
     };
 
-    const res = editing
-      ? await updateTransaction(editing.id, payload)
-      : await createTransaction(payload);
-
-    setLoading(false);
+    let res: Awaited<ReturnType<typeof createTransaction | typeof updateTransaction>>;
+    try {
+      res = editing ? await updateTransaction(editing.id, payload) : await createTransaction(payload);
+    } catch {
+      toast({ variant: 'destructive', title: 'Erro', description: 'Não foi possível salvar. Verifique a conexão e tente de novo.' });
+      return;
+    } finally {
+      setLoading(false);
+    }
     if (res.error) {
       toast({ variant: 'destructive', title: 'Erro', description: res.error });
       return;

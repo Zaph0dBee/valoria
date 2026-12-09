@@ -4,9 +4,13 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import type { TransactionKind, TransferReason } from '@/types/database';
-import { splitDuplicates, type DedupeRow } from '@/lib/import-dedupe';
-import { matchExistingTransfers, resolveTransferRow } from '@/lib/transfers';
+import { seenBy, splitDuplicates, type SavedTx } from '@/lib/import-dedupe';
+import { TRANSFER_MATCH_DAYS, matchExistingTransfers, resolveTransferRow } from '@/lib/transfers';
 import { monthEnd, monthKey, occurrenceDate } from '@/lib/planned-bills';
+
+function shiftDays(iso: string, days: number): string {
+  return new Date(Date.parse(`${iso}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
 
 export type ParsedRow = {
   occurred_on: string;
@@ -28,7 +32,8 @@ export type ParsedRow = {
 const ParsedRowSchema = z
   .object({
   occurred_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  amount: z.coerce.number().finite().positive(),
+  // Em centavos, como o banco grava (OFX pode trazer 3 casas): a chave de "já existe" vê o valor gravado.
+  amount: z.coerce.number().finite().transform((n) => Math.round(n * 100) / 100).pipe(z.number().positive()),
   kind: z.enum(['receita', 'despesa', 'reserva', 'transferencia']),
   description: z.string().trim().min(1).max(200),
   category_id: z.string().uuid().nullable().optional(),
@@ -89,11 +94,12 @@ export async function importTransactions(input: {
       .select('id, kind')
       .eq('user_id', user.id)
       .eq('profile_id', parsed.data.profile_id)
+      .eq('archived', false)
       .in('id', categoryIds);
 
     if (categoriesError) return { error: categoriesError.message };
     if ((ownedCategories?.length ?? 0) !== categoryIds.length) {
-      return { error: 'Uma ou mais categorias não pertencem ao perfil escolhido' };
+      return { error: 'Uma ou mais categorias foram arquivadas ou não pertencem ao perfil escolhido' };
     }
     const kindById = new Map(ownedCategories!.map((c) => [c.id, c.kind]));
     const mismatch = parsed.data.rows.find(
@@ -123,9 +129,9 @@ export async function importTransactions(input: {
   }
 
   // Contas previstas: valida cada vínculo (a conta é do usuário e do perfil, ativa, do mesmo tipo,
-  // a data é a ocorrência do mês e o mês ainda não está pago).
+  // a data é a ocorrência do mês e o mês ainda não está pago). A categoria da conta vem da revisão
+  // (applySuggestions), onde a pessoa a vê; aqui não se põe categoria sem ela ver.
   const linked = parsed.data.rows.filter((row) => row.recurring_rule_id);
-  const billCategory = new Map<string, { category_id: string | null; subcategory_id: string | null }>();
   if (linked.length) {
     if (linked.some((row) => row.kind === 'transferencia')) {
       return { error: 'Transferência não pode pagar conta prevista' };
@@ -135,7 +141,7 @@ export async function importTransactions(input: {
     const [billsRes, paidRes] = await Promise.all([
       supabase
         .from('recurring_transactions')
-        .select('id, name, kind, day_of_month, starts_on, category_id, subcategory_id')
+        .select('id, name, kind, day_of_month, starts_on')
         .eq('user_id', user.id)
         .eq('profile_id', parsed.data.profile_id)
         .eq('active', true)
@@ -167,12 +173,10 @@ export async function importTransactions(input: {
         return { error: `"${row.description}": a conta ${bill.name} já está paga neste mês` };
       }
       seen.add(key);
-      billCategory.set(bill.id, { category_id: bill.category_id, subcategory_id: bill.subcategory_id });
     }
   }
 
-  // Transferências: resolve origem/destino, valida e separa as já registradas
-  // (a mesma transferência pode vir no extrato da empresa e no da PF).
+  // Transferências: resolve origem/destino e valida.
   const transferRows = parsed.data.rows.filter((row) => row.kind === 'transferencia');
   const plainRows = parsed.data.rows.filter((row) => row.kind !== 'transferencia');
   type ResolvedTransfer = {
@@ -223,47 +227,36 @@ export async function importTransactions(input: {
     }
   }
 
-  let freshTransfers: ResolvedTransfer[] = [];
-  let alreadyTransfers: ResolvedTransfer[] = [];
-  if (resolvedTransfers.length) {
-    const tDates = resolvedTransfers.map((t) => t.occurred_on).sort();
-    const shift = (iso: string, days: number) =>
-      new Date(Date.parse(`${iso}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-    const involved = [...new Set(resolvedTransfers.flatMap((t) => [t.profile_id, t.counterpart_profile_id]))];
-    const { data: existingTransfers, error: existingError } = await supabase
-      .from('transactions')
-      .select('occurred_on, amount, description, profile_id, counterpart_profile_id, transfer_reason')
-      .eq('user_id', user.id)
-      .eq('kind', 'transferencia')
-      .in('profile_id', involved)
-      .gte('occurred_on', shift(tDates[0], -3))
-      .lte('occurred_on', shift(tDates[tDates.length - 1], 3));
-    if (existingError) return { error: existingError.message };
-    const split = matchExistingTransfers(resolvedTransfers, (existingTransfers ?? []) as ResolvedTransfer[]);
-    freshTransfers = split.fresh;
-    alreadyTransfers = split.already;
-  }
-
-  // Evita duplicar lançamentos ao importar o mesmo extrato (ou extratos que se sobrepõem).
-  const dates = (plainRows.length ? plainRows : parsed.data.rows).map((row) => row.occurred_on).sort();
-  const existing: DedupeRow[] = [];
+  // Já gravados no período (com folga para a transferência lançada pelo outro perfil): os do perfil
+  // e as transferências que ele recebeu, com a direção vista por ele.
+  const dates = parsed.data.rows.map((row) => row.occurred_on).sort();
+  const existing: SavedTx[] = [];
   const PAGE = 1000;
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from('transactions')
-      .select('occurred_on, amount, kind, description')
+      .select('occurred_on, amount, kind, description, profile_id, counterpart_profile_id, transfer_reason')
       .eq('user_id', user.id)
-      .eq('profile_id', parsed.data.profile_id)
-      .gte('occurred_on', dates[0])
-      .lte('occurred_on', dates[dates.length - 1])
+      .or(`profile_id.eq.${parsed.data.profile_id},counterpart_profile_id.eq.${parsed.data.profile_id}`)
+      .gte('occurred_on', shiftDays(dates[0], -TRANSFER_MATCH_DAYS))
+      .lte('occurred_on', shiftDays(dates[dates.length - 1], TRANSFER_MATCH_DAYS))
       .order('id')
       .range(from, from + PAGE - 1);
     if (error) return { error: error.message };
-    existing.push(...((data ?? []) as DedupeRow[]));
+    existing.push(...(data ?? []).map((t) => seenBy(t, parsed.data.profile_id)));
     if (!data || data.length < PAGE) break;
   }
 
-  const { fresh, duplicates } = splitDuplicates(plainRows, existing);
+  // Evita duplicar ao importar o mesmo extrato (ou extratos que se sobrepõem): casa pela direção do
+  // dinheiro, então a linha que virou aporte ou transferência na 1ª importação não volta.
+  const { fresh, duplicates, matched } = splitDuplicates(plainRows, existing);
+  // Transferência já registrada (a mesma pode vir no extrato da empresa e no da PF), sem
+  // reusar a gravada que uma linha idêntica acabou de absorver.
+  const used = new Set(matched);
+  const { fresh: freshTransfers, already: alreadyTransfers } = matchExistingTransfers(
+    resolvedTransfers,
+    existing.filter((t) => t.kind === 'transferencia' && !used.has(t)),
+  );
   const skipped = duplicates.length + alreadyTransfers.length;
   if (fresh.length === 0 && freshTransfers.length === 0) {
     return { ok: true, count: 0, skipped };
@@ -291,10 +284,8 @@ export async function importTransactions(input: {
       amount: row.amount,
       kind: row.kind,
       description: row.description,
-      category_id: row.category_id ?? billCategory.get(row.recurring_rule_id ?? '')?.category_id ?? null,
-      subcategory_id: row.category_id
-        ? row.subcategory_id ?? null
-        : billCategory.get(row.recurring_rule_id ?? '')?.subcategory_id ?? null,
+      category_id: row.category_id ?? null,
+      subcategory_id: row.subcategory_id ?? null,
       recurring_rule_id: row.recurring_rule_id ?? null,
       recurring_occurrence_date: row.recurring_occurrence_date ?? null,
       counterpart_profile_id: null as string | null,
