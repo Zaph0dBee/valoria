@@ -374,6 +374,59 @@ export type Database = {
           },
         ];
       };
+      spending_actions: {
+        Row: {
+          id: string;
+          user_id: string;
+          profile_id: string;
+          action: 'substituir' | 'diminuir' | 'cortar';
+          target_type: 'estabelecimento' | 'categoria';
+          target_key: string;
+          rule_id: string;
+          category_id: string | null;
+          label: string;
+          status: 'feito' | 'mantenho';
+          baseline_monthly: number | null;
+          decided_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          profile_id: string;
+          action: 'substituir' | 'diminuir' | 'cortar';
+          target_type: 'estabelecimento' | 'categoria';
+          target_key: string;
+          rule_id: string;
+          category_id?: string | null;
+          label: string;
+          status: 'feito' | 'mantenho';
+          baseline_monthly?: number | null;
+          decided_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          profile_id?: string;
+          action?: 'substituir' | 'diminuir' | 'cortar';
+          target_type?: 'estabelecimento' | 'categoria';
+          target_key?: string;
+          rule_id?: string;
+          category_id?: string | null;
+          label?: string;
+          status?: 'feito' | 'mantenho';
+          baseline_monthly?: number | null;
+          decided_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'spending_actions_category_id_fkey';
+            columns: ['category_id'];
+            isOneToOne: false;
+            referencedRelation: 'categories';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       recurring_transactions: {
         Row: {
           id: string;

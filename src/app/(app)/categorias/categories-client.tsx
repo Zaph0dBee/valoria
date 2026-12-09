@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toaster';
+import { plannedAmountForCategory } from '@/lib/category-planned';
 import {
   archiveCategory,
   archiveSubcategory,
@@ -103,17 +104,6 @@ const RECURRENCE_LABELS: Record<Recurrence, string> = {
 function parseMoneyInput(value: string): number | null {
   const amount = parseMoney(value);
   return amount !== null && amount >= 0 ? amount : null;
-}
-
-function plannedAmountForCategory(category: Cat, subs: Sub[]): number | null {
-  const activeSubAmounts = subs
-    .filter((sub) => sub.include_in_budget && sub.planned_amount !== null)
-    .map((sub) => sub.planned_amount ?? 0);
-
-  if (activeSubAmounts.length > 0) {
-    return activeSubAmounts.reduce((sum, amount) => sum + amount, 0);
-  }
-  return category.include_in_budget ? category.planned_amount : null;
 }
 
 export function CategoriesClient({
