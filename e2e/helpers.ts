@@ -14,7 +14,8 @@ export async function gotoApp(page: Page, path: string) {
 
 /** Abre o formulário de novo lançamento já com o tipo escolhido. */
 export async function openNewTransaction(page: Page, kind: 'receita' | 'despesa' | 'reserva') {
-  await page.goto(`/transacoes?new=1&kind=${kind}`);
+  // Em lista: o lançamento novo aparece sem abrir o grupo da categoria.
+  await page.goto(`/transacoes?new=1&kind=${kind}&vista=lista`);
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Novo lançamento' })).toBeVisible();
   return dialog;

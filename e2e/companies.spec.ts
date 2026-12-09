@@ -80,7 +80,7 @@ test('lançamento na empresa não aparece na PF', async ({ page }) => {
   const description = `Despesa ${RUN_ID}`;
   await gotoApp(page, '/transacoes');
   await switchProfile(page, COMPANY);
-  await gotoApp(page, '/transacoes?new=1&kind=despesa');
+  await gotoApp(page, '/transacoes?new=1&kind=despesa&vista=lista');
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Valor (R$)').fill('100,00');
   await dialog.getByLabel('Descrição').fill(description);

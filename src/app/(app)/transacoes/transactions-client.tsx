@@ -34,6 +34,8 @@ import { profileLabel } from '@/lib/profile-selection';
 import { TRANSFER_REASON_LABELS, transferView } from '@/lib/transfers';
 import type { TransferReason } from '@/types/database';
 import { parseMoney, formatMoneyInput } from '@/lib/money';
+import type { Analysis } from '@/lib/recommendations';
+import { GroupedView } from './grouped-view';
 
 type Tx = {
   id: string;
@@ -105,6 +107,7 @@ export function TransactionsClient({
   showProfileTag,
   viewProfileId,
   pagination,
+  grouped,
 }: {
   initialTransactions: Tx[];
   /** Texto da lista vazia (depende do mês e dos filtros). */
@@ -126,6 +129,8 @@ export function TransactionsClient({
   viewProfileId: string | null;
   /** Navegação entre páginas, logo abaixo da lista (antes do espaço da barra fixa). */
   pagination?: React.ReactNode;
+  /** Vista por categoria; `analysis` traz as recomendações do perfil (null no Consolidado). */
+  grouped?: { analysis: Analysis | null };
 }) {
   const profileNames = Object.fromEntries(profiles.map((p) => [p.id, profileLabel(p)]));
   const transferOf = (tx: Tx) =>
@@ -159,7 +164,12 @@ export function TransactionsClient({
   function handleOpenChange(next: boolean) {
     setOpen(next);
     if (!next) setBill(undefined);
-    if (!next && openNewOnMount) router.replace('/transacoes', { scroll: false });
+    if (!next && openNewOnMount) {
+      // Mantém mês, busca e vista: só saem os parâmetros que abrem o formulário.
+      const url = new URL(window.location.href);
+      for (const key of ['new', 'kind', 'reserve', 'bill', 'occ']) url.searchParams.delete(key);
+      router.replace(url.pathname + url.search, { scroll: false });
+    }
   }
 
   function openEdit(tx: Tx) {
@@ -268,6 +278,107 @@ export function TransactionsClient({
     setRuleOffer(null);
   }
 
+  const renderRow = (tx: Tx) => (
+    <TableRow key={tx.id} data-state={selected.has(tx.id) ? 'selected' : undefined}>
+      <TableCell className="p-0 sm:pl-2">
+        {tx.kind !== 'transferencia' && (
+          <label className="flex h-11 w-10 cursor-pointer items-center justify-center">
+            <input
+              type="checkbox"
+              aria-label={`Selecionar ${tx.description}`}
+              checked={selected.has(tx.id)}
+              onChange={(e) => toggleRow(tx.id, e.target.checked)}
+              className="h-4 w-4 accent-current"
+            />
+          </label>
+        )}
+      </TableCell>
+      <TableCell className="hidden sm:table-cell num text-muted-foreground text-xs">
+        {formatDate(tx.occurred_on, { day: '2-digit', month: '2-digit', year: '2-digit' })}
+      </TableCell>
+      {/* Palavra longa quebra no celular: a coluna da seleção não empurra valor e ações para fora. */}
+      <TableCell className="font-medium pl-1 pr-2 sm:px-4 [overflow-wrap:anywhere]">
+        {tx.description}
+        <span className="sm:hidden mt-1 block text-[11px] font-normal text-muted-foreground num">
+          {formatDate(tx.occurred_on, { day: '2-digit', month: '2-digit', year: '2-digit' })}
+          {' · '}
+          {tx.categories?.name ?? 'Sem categoria'}
+          {tx.kind === 'reserva' && tx.reserves ? ` · ${tx.reserves.name}` : ''}
+          {showProfileTag && tx.financial_profiles ? ` · ${profileLabel(tx.financial_profiles)}` : ''}
+          {transferOf(tx) ? ` · ${transferOf(tx)!.label}` : ''}
+        </span>
+      </TableCell>
+      <TableCell className="hidden sm:table-cell">
+        <div className="flex flex-col gap-1">
+          {showProfileTag && tx.financial_profiles && (
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border/70 px-2 py-0.5 text-[11px] text-muted-foreground">
+              <span className="swatch h-1.5 w-1.5 rounded-full" style={{ backgroundColor: tx.financial_profiles.color }} />
+              {profileLabel(tx.financial_profiles)}
+            </span>
+          )}
+          {transferOf(tx) ? (
+            <span className="text-xs">{transferOf(tx)!.label}</span>
+          ) : tx.categories ? (
+            <span className="inline-flex items-center gap-2 text-xs">
+              <span
+                className="swatch h-2 w-2 rounded-full"
+                style={{ backgroundColor: tx.categories.color }}
+              />
+              {tx.categories.name}
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">Sem categoria</span>
+          )}
+          {tx.kind === 'reserva' && tx.reserves && (
+            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+              <Target className="h-3 w-3" />
+              {tx.reserves.name}
+            </span>
+          )}
+        </div>
+      </TableCell>
+      <TableCell
+        className={cn(
+          'text-right num font-medium whitespace-nowrap px-2 sm:px-4',
+          tx.kind === 'receita' && 'text-positive',
+          tx.kind === 'despesa' && 'text-destructive',
+          tx.kind === 'reserva' && 'text-primary',
+          transferOf(tx)?.sign === 1 && 'text-positive',
+          transferOf(tx)?.sign === -1 && 'text-destructive',
+          transferOf(tx)?.sign === 0 && 'text-muted-foreground',
+        )}
+      >
+        {transferOf(tx)
+          ? transferOf(tx)!.sign === 1 ? '+' : transferOf(tx)!.sign === -1 ? '−' : ''
+          : tx.kind === 'despesa' || tx.kind === 'reserva' ? '−' : '+'}
+        {formatMoney(Number(tx.amount))}
+      </TableCell>
+      <TableCell className="pl-0 pr-2 sm:px-4">
+        <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={() => openEdit(tx)}
+            aria-label={`Editar ${tx.description}`}
+            title="Editar"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={() => handleDelete(tx.id)}
+            className="text-muted-foreground hover:text-destructive"
+            aria-label={`Apagar ${tx.description}`}
+            title="Apagar"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -374,7 +485,16 @@ export function TransactionsClient({
         </div>
       )}
 
-      {initialTransactions.length === 0 ? (
+      {grouped ? (
+        <GroupedView
+          transactions={initialTransactions}
+          renderRow={renderRow}
+          onHide={(ids) => setSelected((prev) => new Set([...prev].filter((id) => !ids.includes(id))))}
+          profileId={viewProfileId}
+          analysis={grouped.analysis}
+          emptyMessage={emptyMessage}
+        />
+      ) : initialTransactions.length === 0 ? (
         <div className="border border-dashed rounded-lg py-16 text-center">
           <p className="text-sm text-muted-foreground">{emptyMessage}</p>
         </div>
@@ -407,106 +527,7 @@ export function TransactionsClient({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {initialTransactions.map((tx) => (
-                <TableRow key={tx.id} data-state={selected.has(tx.id) ? 'selected' : undefined}>
-                  <TableCell className="p-0 sm:pl-2">
-                    {tx.kind !== 'transferencia' && (
-                      <label className="flex h-11 w-10 cursor-pointer items-center justify-center">
-                        <input
-                          type="checkbox"
-                          aria-label={`Selecionar ${tx.description}`}
-                          checked={selected.has(tx.id)}
-                          onChange={(e) => toggleRow(tx.id, e.target.checked)}
-                          className="h-4 w-4 accent-current"
-                        />
-                      </label>
-                    )}
-                  </TableCell>
-                  <TableCell className="hidden sm:table-cell num text-muted-foreground text-xs">
-                    {formatDate(tx.occurred_on, { day: '2-digit', month: '2-digit', year: '2-digit' })}
-                  </TableCell>
-                  {/* Palavra longa quebra no celular: a coluna da seleção não empurra valor e ações para fora. */}
-                  <TableCell className="font-medium pl-1 pr-2 sm:px-4 [overflow-wrap:anywhere]">
-                    {tx.description}
-                    <span className="sm:hidden mt-1 block text-[11px] font-normal text-muted-foreground num">
-                      {formatDate(tx.occurred_on, { day: '2-digit', month: '2-digit', year: '2-digit' })}
-                      {' · '}
-                      {tx.categories?.name ?? 'Sem categoria'}
-                      {tx.kind === 'reserva' && tx.reserves ? ` · ${tx.reserves.name}` : ''}
-                      {showProfileTag && tx.financial_profiles ? ` · ${profileLabel(tx.financial_profiles)}` : ''}
-                      {transferOf(tx) ? ` · ${transferOf(tx)!.label}` : ''}
-                    </span>
-                  </TableCell>
-                  <TableCell className="hidden sm:table-cell">
-                    <div className="flex flex-col gap-1">
-                      {showProfileTag && tx.financial_profiles && (
-                        <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border/70 px-2 py-0.5 text-[11px] text-muted-foreground">
-                          <span className="swatch h-1.5 w-1.5 rounded-full" style={{ backgroundColor: tx.financial_profiles.color }} />
-                          {profileLabel(tx.financial_profiles)}
-                        </span>
-                      )}
-                      {transferOf(tx) ? (
-                        <span className="text-xs">{transferOf(tx)!.label}</span>
-                      ) : tx.categories ? (
-                        <span className="inline-flex items-center gap-2 text-xs">
-                          <span
-                            className="swatch h-2 w-2 rounded-full"
-                            style={{ backgroundColor: tx.categories.color }}
-                          />
-                          {tx.categories.name}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">Sem categoria</span>
-                      )}
-                      {tx.kind === 'reserva' && tx.reserves && (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                          <Target className="h-3 w-3" />
-                          {tx.reserves.name}
-                        </span>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      'text-right num font-medium whitespace-nowrap px-2 sm:px-4',
-                      tx.kind === 'receita' && 'text-positive',
-                      tx.kind === 'despesa' && 'text-destructive',
-                      tx.kind === 'reserva' && 'text-primary',
-                      transferOf(tx)?.sign === 1 && 'text-positive',
-                      transferOf(tx)?.sign === -1 && 'text-destructive',
-                      transferOf(tx)?.sign === 0 && 'text-muted-foreground',
-                    )}
-                  >
-                    {transferOf(tx)
-                      ? transferOf(tx)!.sign === 1 ? '+' : transferOf(tx)!.sign === -1 ? '−' : ''
-                      : tx.kind === 'despesa' || tx.kind === 'reserva' ? '−' : '+'}
-                    {formatMoney(Number(tx.amount))}
-                  </TableCell>
-                  <TableCell className="pl-0 pr-2 sm:px-4">
-                    <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => openEdit(tx)}
-                        aria-label={`Editar ${tx.description}`}
-                        title="Editar"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => handleDelete(tx.id)}
-                        className="text-muted-foreground hover:text-destructive"
-                        aria-label={`Apagar ${tx.description}`}
-                        title="Apagar"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
+              {initialTransactions.map(renderRow)}
             </TableBody>
           </Table>
         </div>

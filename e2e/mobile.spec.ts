@@ -24,7 +24,7 @@ test('menu do celular mostra todas as seções', async ({ page }) => {
 });
 
 test('lista de lançamentos mostra valor e ações sem rolar a tabela', async ({ page }) => {
-  await gotoApp(page, '/transacoes');
+  await gotoApp(page, '/transacoes?vista=lista');
   const firstRow = page.locator('tbody tr').first();
   test.skip((await firstRow.count()) === 0, 'Conta sem lançamentos');
   await expect(firstRow.getByText(/R\$/)).toBeInViewport();

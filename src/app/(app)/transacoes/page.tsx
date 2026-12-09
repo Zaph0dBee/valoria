@@ -12,6 +12,7 @@ import { formatMonthName, todayISO } from '@/lib/format';
 import { isMonth, lastDayOfMonth, shiftMonth } from '@/lib/report-period';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { loadRecommendations } from '@/lib/recommendations-data';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -20,14 +21,15 @@ const VALID_KINDS = new Set<TransactionKind>(['receita', 'despesa', 'reserva']);
 // Igual ao limite de bulkSetCategory: "selecionar todos" nunca passa dele.
 const PAGE_SIZE = 500;
 
-type ListState = { m?: string; q?: string; sem?: boolean; p?: number };
+type ListState = { m?: string; q?: string; sem?: boolean; p?: number; lista?: boolean };
 
-function listHref({ m, q, sem, p }: ListState): string {
+function listHref({ m, q, sem, p, lista }: ListState): string {
   const query = new URLSearchParams();
   if (m) query.set('m', m);
   if (q) query.set('q', q);
   if (sem) query.set('sem_categoria', '1');
   if (p && p > 1) query.set('p', String(p));
+  if (lista) query.set('vista', 'lista');
   const s = query.toString();
   return s ? `/transacoes?${s}` : '/transacoes';
 }
@@ -45,6 +47,7 @@ export default async function TransacoesPage({
     q?: string | string[];
     sem_categoria?: string | string[];
     p?: string | string[];
+    vista?: string | string[];
   }>;
 }) {
   const params = await searchParams;
@@ -92,7 +95,10 @@ export default async function TransacoesPage({
   const page = Number.isInteger(requestedPage) && requestedPage > 1 && requestedPage <= 10000 ? requestedPage : 1;
   // Busca e "sem categoria" procuram em todos os meses; sem filtro, a lista é a do mês.
   const filtered = q !== '' || uncategorized;
-  const state: ListState = { m: requestedMonth, q, sem: uncategorized };
+  const listView = params.vista === 'lista';
+  // Sem filtro, o mês aparece agrupado por categoria (inteiro, sem páginas); ?vista=lista volta à lista.
+  const wantsGrouped = !filtered && !listView && page === 1;
+  const state: ListState = { m: requestedMonth, q, sem: uncategorized, lista: listView };
   const search = q && accentInsensitivePattern(q);
 
   const profileCtx = await getProfileContext();
@@ -123,12 +129,16 @@ export default async function TransacoesPage({
   if (profileId) uncategorizedQuery = uncategorizedQuery.eq('profile_id', profileId);
   if (search) uncategorizedQuery = uncategorizedQuery.regexIMatch('description', search);
 
-  const [txRes, catRes, subRes, reserveRes, uncategorizedRes] = await Promise.all([
+  const [txRes, catRes, subRes, reserveRes, uncategorizedRes, analysis] = await Promise.all([
     txQuery,
     supabase.from('categories').select('id, profile_id, name, kind, color').eq('archived', false).order('sort_order'),
     supabase.from('subcategories').select('id, category_id, name').eq('archived', false).order('sort_order'),
     supabase.from('reserves').select('id, name').eq('archived', false).order('created_at'),
     uncategorizedQuery,
+    // Recomendações só com um perfil escolhido (no Consolidado o agrupamento vem sem elas).
+    wantsGrouped && profileId
+      ? supabase.auth.getUser().then(({ data }) => (data.user ? loadRecommendations(supabase, data.user.id, profileId, month) : null))
+      : null,
   ]);
   // Erro do banco não pode virar lista vazia: vai para a tela de erro.
   const failed = [txRes, catRes, subRes, reserveRes, uncategorizedRes].find((res) => res.error)?.error;
@@ -136,6 +146,8 @@ export default async function TransacoesPage({
 
   const transactions = (txRes.data ?? []).slice(0, PAGE_SIZE);
   const hasMore = (txRes.data?.length ?? 0) > PAGE_SIZE;
+  // Mês grande demais para agrupar inteiro: cai para a lista paginada, com aviso.
+  const grouped = wantsGrouped && !hasMore;
   const uncategorizedCount = uncategorizedRes.count ?? 0;
   // Página que ficou vazia (ex.: tudo nela foi categorizado) ou que não existe: volta para a primeira.
   if (page > 1 && transactions.length === 0) redirect(listHref(state));
@@ -166,13 +178,13 @@ export default async function TransacoesPage({
         {!filtered && (
           <nav aria-label="Mês" className="flex items-center self-start sm:self-auto rounded-md border border-input overflow-hidden">
             <Button variant="ghost" size="sm" asChild className="rounded-none">
-              <Link href={listHref({ m: shiftMonth(month, -1) })} aria-label="Mês anterior">‹</Link>
+              <Link href={listHref({ m: shiftMonth(month, -1), lista: listView })} aria-label="Mês anterior">‹</Link>
             </Button>
             <Button variant="ghost" size="sm" asChild className="rounded-none">
-              <Link href="/transacoes">hoje</Link>
+              <Link href={listHref({ lista: listView })}>hoje</Link>
             </Button>
             <Button variant="ghost" size="sm" asChild className="rounded-none">
-              <Link href={listHref({ m: shiftMonth(month, 1) })} aria-label="Próximo mês">›</Link>
+              <Link href={listHref({ m: shiftMonth(month, 1), lista: listView })} aria-label="Próximo mês">›</Link>
             </Button>
           </nav>
         )}
@@ -193,15 +205,30 @@ export default async function TransacoesPage({
           />
           <Button type="submit" variant="outline">Buscar</Button>
         </Form>
-        {uncategorizedCount > 0 && !uncategorized && (
-          <Button asChild variant="outline" className="self-start sm:self-auto">
-            <Link href={listHref({ ...state, sem: true })}>
-              <CircleAlert className="text-primary" aria-hidden />
-              Sem categoria ({uncategorizedCount})
-            </Link>
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+          {(grouped || listView) && !filtered && (
+            <Button asChild variant="ghost">
+              <Link href={listHref({ m: requestedMonth, lista: grouped })}>
+                {grouped ? 'Ver em lista' : 'Ver por categoria'}
+              </Link>
+            </Button>
+          )}
+          {uncategorizedCount > 0 && !uncategorized && (
+            <Button asChild variant="outline">
+              <Link href={listHref({ ...state, sem: true })}>
+                <CircleAlert className="text-primary" aria-hidden />
+                Sem categoria ({uncategorizedCount})
+              </Link>
+            </Button>
+          )}
+        </div>
       </div>
+
+      {wantsGrouped && hasMore && (
+        <p className="text-sm text-muted-foreground">
+          Este mês tem mais de {PAGE_SIZE} lançamentos: eles aparecem em lista, sem o agrupamento por categoria.
+        </p>
+      )}
 
       {filtered && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -214,7 +241,7 @@ export default async function TransacoesPage({
       )}
 
       <TransactionsClient
-        key={`${month}|${q}|${uncategorized}|${page}`}
+        key={`${month}|${q}|${uncategorized}|${page}|${grouped}`}
         initialTransactions={transactions}
         emptyMessage={emptyMessage}
         categories={catRes.data ?? []}
@@ -229,6 +256,7 @@ export default async function TransacoesPage({
         showProfileField={profileCtx.showSelector}
         showProfileTag={profileId === null}
         viewProfileId={profileId}
+        grouped={grouped ? { analysis } : undefined}
         pagination={
           (page > 1 || hasMore) && (
             <nav aria-label="Páginas" className="flex items-center justify-between gap-2">
