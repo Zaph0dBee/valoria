@@ -15,6 +15,10 @@ describe('matchRecommendationRule', () => {
     // falso positivo aceito e documentado: "99" como palavra inteira casa
     expect(matchRecommendationRule('PADARIA 99 GRAUS')?.rule.id).toBe('app-transporte');
   });
+  it('uber one e 99 sozinho', () => {
+    expect(matchRecommendationRule('UBER ONE')?.targetKey).toBe('clubes:uber one');
+    expect(matchRecommendationRule('99')?.rule.id).toBe('app-transporte');
+  });
   it('padrão com mais palavras vence', () => {
     const m = matchRecommendationRule('IFD*CLUBE IFOOD');
     expect(m?.targetKey).toBe('clubes:clube ifood');
@@ -38,10 +42,15 @@ describe('matchRecommendationRule', () => {
 });
 
 describe('isEssentialSubcategory', () => {
-  it('reconhece essenciais por nome normalizado', () => {
-    expect(isEssentialSubcategory('Aluguel / Financiamento')).toBe(true);
-    expect(isEssentialSubcategory('Remédios')).toBe(true);
-    expect(isEssentialSubcategory('IPVA')).toBe(true);
+  it('reconhece os nomes reais do modelo', () => {
+    for (const n of [
+      'Aluguel/Financiamento', 'Condomínio', 'IPVA', 'Parcelas do Carro', 'Seguro Automóvel',
+      'Seguro residencial', 'Seguro de Vida', 'Mensalidade Escolar', 'Material Escolar', 'Remédios',
+      'Plano de Saúde', 'Impostos', 'Parcelas de Empréstimos', 'Aluguel / Financiamento',
+    ]) expect(isEssentialSubcategory(n), n).toBe(true);
+  });
+  it('não pega o resto', () => {
     expect(isEssentialSubcategory('Restaurantes')).toBe(false);
+    expect(isEssentialSubcategory('Aluguel de Carro')).toBe(false);
   });
 });

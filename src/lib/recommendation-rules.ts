@@ -42,7 +42,9 @@ export const RECOMMENDATION_RULES: RecRule[] = [
 // Dígitos mantidos de propósito ("99"); descriptionKey os tiraria.
 const words = (s: string) => normalizeText(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-export function matchRecommendationRule(description: string) {
+export type RuleMatch = { rule: RecRule; pattern: string; targetKey: string; label: string };
+
+export function matchRecommendationRule(description: string): RuleMatch | null {
   const text = ` ${words(description)} `;
   let best: { rule: RecRule; pattern: string; n: number } | null = null;
   for (const rule of RECOMMENDATION_RULES) {
@@ -56,12 +58,13 @@ export function matchRecommendationRule(description: string) {
   return { rule: best.rule, pattern: best.pattern, targetKey: `${best.rule.id}:${best.pattern}`, label };
 }
 
+// Nomes reais do modelo (migration 20261130120000) + IPTU/Pensão, que o usuário pode criar.
 const ESSENTIAL = new Set(
   [
-    'Aluguel / Financiamento', 'Condomínio', 'IPTU', 'IPVA', 'Parcelas do Carro', 'Seguro',
-    'Mensalidade / Escola', 'Material Escolar', 'Remédios', 'Plano de Saúde', 'Impostos',
-    'Parcelas de Empréstimos', 'Pensão',
-  ].map(normalizeText),
+    'Aluguel/Financiamento', 'Condomínio', 'IPTU', 'IPVA', 'Parcelas do Carro', 'Seguro Automóvel',
+    'Seguro residencial', 'Seguro de Vida', 'Mensalidade Escolar', 'Material Escolar', 'Remédios',
+    'Plano de Saúde', 'Impostos', 'Parcelas de Empréstimos', 'Pensão',
+  ].map(words),
 );
 
-export const isEssentialSubcategory = (name: string) => ESSENTIAL.has(normalizeText(name));
+export const isEssentialSubcategory = (name: string) => ESSENTIAL.has(words(name));
