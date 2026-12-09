@@ -56,13 +56,17 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async ({ browser }) => {
   const page = await browser.newPage({ storageState: 'e2e/.auth/user.json' });
-  // Lançamentos da empresa só aparecem nela ou no Consolidado: limpa a partir do Consolidado.
-  await gotoApp(page, '/transacoes');
-  await switchProfile(page, 'Consolidado').catch(() => undefined);
-  await deleteTransactionsContaining(page, RUN_ID);
-  await switchProfile(page, 'Você (PF)').catch(() => undefined);
-  await deleteCompanyByName(page, COMPANY);
-  await page.close();
+  try {
+    // Lançamentos da empresa só aparecem nela ou no Consolidado: limpa a partir do Consolidado.
+    await gotoApp(page, '/transacoes');
+    await switchProfile(page, 'Consolidado').catch(() => undefined);
+    await deleteTransactionsContaining(page, RUN_ID);
+  } finally {
+    // Mesmo se a limpeza dos lançamentos falhar, a empresa (e as decisões, em cascata) não pode sobrar.
+    await switchProfile(page, 'Você (PF)').catch(() => undefined);
+    await deleteCompanyByName(page, COMPANY);
+    await page.close();
+  }
 });
 
 test('recomendação de cortar Netflix: aparece, Mantenho some, Consolidado sem ação', async ({ page }) => {
@@ -74,8 +78,8 @@ test('recomendação de cortar Netflix: aparece, Mantenho some, Consolidado sem 
   await createExpense(page, `NETFLIX.COM ${RUN_ID} b`, day10(today, 1));
   await createExpense(page, `NETFLIX.COM ${RUN_ID} c`, today);
 
-  const feito = { name: 'Feito: Cortar Netflix' };
-  const mantenho = { name: 'Mantenho: não cortar Netflix' };
+  const feito = { name: 'Feito: Cortar Netflix em Marketing' };
+  const mantenho = { name: 'Mantenho: não cortar Netflix em Marketing' };
 
   // Painel: cartão com a pendente.
   await gotoApp(page, '/dashboard');
@@ -108,7 +112,7 @@ test('recomendação de cortar Netflix: aparece, Mantenho some, Consolidado sem 
   // Outras empresas da conta de teste podem ter "Marketing" também: abre todos.
   const groups = page.getByRole('button', { name: /^Marketing\b/ });
   for (let i = 0; i < (await groups.count()); i++) await groups.nth(i).click();
-  await expect(page.getByRole('row', { name: new RegExp(`NETFLIX.COM ${RUN_ID} c`) })).toBeVisible();
+  await expect(page.getByRole('row', { name: new RegExp(`NETFLIX\\.COM ${RUN_ID} c`) })).toBeVisible();
   await expect(page.getByRole('button', { name: /^(Feito|Mantenho):/ })).toHaveCount(0);
   await switchProfile(page, 'Você (PF)');
 });

@@ -136,6 +136,9 @@ export default async function DashboardPage({
   const isCurrentMonth = year === now.year && month === now.month;
   const profitDate = isCurrentMonth ? todayISO() : end;
   const profileNames = Object.fromEntries(profileCtx.profiles.map((p) => [p.id, profileLabel(p)]));
+  const categoryNames = Object.fromEntries(
+    (breakdownRes.data ?? []).flatMap((b) => (b.category_id && b.category_name ? [[b.category_id, b.category_name]] : [])),
+  );
 
   return (
     <div className="space-y-8">
@@ -174,7 +177,14 @@ export default async function DashboardPage({
         profileId={profileId}
       />
 
-      {profileId && analysis && <RecommendationsCard analysis={analysis} profileId={profileId} month={ym} />}
+      {profileId && analysis && (
+        <RecommendationsCard
+          analysis={analysis}
+          profileId={profileId}
+          month={ym}
+          categoryNames={categoryNames}
+        />
+      )}
 
       {showNce && <NCEDistribution items={nceRes.data ?? []} totalIncome={totalIncome} />}
       {showCompany && (

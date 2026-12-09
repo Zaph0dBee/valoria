@@ -1,16 +1,12 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation';
 import { ChevronRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
-import { useToast } from '@/components/ui/toaster';
-import { decideRecommendation } from '@/actions/spending-actions';
-import { formatMoney, formatMonthName, lancamentos } from '@/lib/format';
+import { DoneItem, doneKey, RecLine, SavingsText } from '@/components/recommendations/rec-ui';
+import { formatMoney, lancamentos } from '@/lib/format';
 import { groupTransactions, recommendationsForGroup, TRANSFERS } from '@/lib/group-transactions';
-import { shiftMonth } from '@/lib/report-period';
-import type { Analysis, DoneView, RecAction, Recommendation } from '@/lib/recommendations';
+import type { Analysis, DoneView } from '@/lib/recommendations';
 import { cn } from '@/lib/utils';
 
 type GroupTx = {
@@ -20,15 +16,6 @@ type GroupTx = {
   category_id: string | null;
   categories: { name: string; color: string } | null;
 };
-
-const ACTION_LABELS: Record<RecAction, string> = { substituir: 'Substituir', diminuir: 'Diminuir', cortar: 'Cortar' };
-const ACTION_STYLES: Record<RecAction, string> = {
-  substituir: 'border-primary/30 bg-primary/5 text-primary',
-  diminuir: 'border-border bg-muted text-foreground',
-  cortar: 'border-destructive/30 bg-destructive/5 text-destructive',
-};
-
-const monthText = (ym: string) => formatMonthName(Number(ym.slice(5)), Number(ym.slice(0, 4))).toLowerCase();
 
 /** Lançamentos do mês agrupados por categoria, com as recomendações do perfil (null no Consolidado). */
 export function GroupedView<T extends GroupTx>({
@@ -144,89 +131,6 @@ export function GroupedView<T extends GroupTx>({
   );
 }
 
-function RecBadge({ action }: { action: RecAction }) {
-  return (
-    <span className={cn('inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide', ACTION_STYLES[action])}>
-      {ACTION_LABELS[action]}
-    </span>
-  );
-}
-
-/** Selo + texto + Feito/Mantenho. Quebram linha no celular. */
-function RecLine({ rec, profileId, groupName, className }: { rec: Recommendation; profileId: string; groupName: string; className?: string }) {
-  const router = useRouter();
-  const { toast } = useToast();
-  const [pending, setPending] = React.useState<'feito' | 'mantenho' | null>(null);
-
-  async function decide(status: 'feito' | 'mantenho') {
-    setPending(status);
-    try {
-      const res = await decideRecommendation({
-        profile_id: profileId,
-        action: rec.action,
-        target_type: rec.target_type,
-        target_key: rec.target_key,
-        rule_id: rec.rule_id,
-        category_id: rec.category_id,
-        label: rec.label,
-        status,
-      });
-      if ('error' in res) {
-        toast({ variant: 'destructive', title: 'Erro', description: res.error });
-        return;
-      }
-      toast({ title: status === 'feito' ? 'Marcado como feito' : 'Não vamos recomendar de novo' });
-      router.refresh();
-    } catch {
-      toast({ variant: 'destructive', title: 'Erro', description: 'Não foi possível salvar. Verifique a conexão e tente de novo.' });
-    } finally {
-      setPending(null);
-    }
-  }
-
-  // Mesmo alvo em duas categorias: o nome do grupo distingue os botões.
-  const where = rec.target_type === 'estabelecimento' ? ` em ${groupName}` : '';
-  const what = `${ACTION_LABELS[rec.action]} ${rec.label}${where}`;
-  return (
-    <div className={cn('flex flex-wrap items-center gap-2 text-sm', className)}>
-      <RecBadge action={rec.action} />
-      {rec.returned && (
-        <span className="inline-flex rounded-full border border-destructive/30 px-2 py-0.5 text-[11px] text-destructive">
-          voltou a cobrar
-        </span>
-      )}
-      <span className="min-w-0 flex-1 basis-48 text-muted-foreground [overflow-wrap:anywhere]">{rec.text}</span>
-      <div className="flex gap-2">
-        <Button size="sm" onClick={() => decide('feito')} disabled={pending !== null} aria-label={pending === 'feito' ? `Salvando: feito, ${what}` : `Feito: ${what}`}>
-          {pending === 'feito' ? 'Salvando…' : 'Feito'}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => decide('mantenho')}
-          disabled={pending !== null}
-          aria-label={`${pending === 'mantenho' ? 'Salvando: mantenho' : 'Mantenho'}: não ${ACTION_LABELS[rec.action].toLowerCase()} ${rec.label}${where}`}
-        >
-          {pending === 'mantenho' ? 'Salvando…' : 'Mantenho'}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function doneText(d: DoneView): string {
-  if (d.state === 'previsto') {
-    return d.baseline_monthly !== null ? `previsto: ${formatMoney(d.baseline_monthly)}/mês` : 'sem histórico para comparar';
-  }
-  if (d.state === 'voltou') return 'voltou a cobrar';
-  if (d.savings === null) return 'sem histórico para comparar';
-  const saving = `economizando ${formatMoney(d.savings)}/mês`;
-  if (d.state === 'aguardando' && d.refMonth) {
-    return `${saving} (dados de ${monthText(d.refMonth)}) · aguardando o extrato de ${monthText(shiftMonth(d.refMonth, 1))}`;
-  }
-  return saving;
-}
-
 function DoneBlock({ done, totalSavings }: { done: DoneView[]; totalSavings: number }) {
   const [open, setOpen] = React.useState(false);
   return (
@@ -243,20 +147,12 @@ function DoneBlock({ done, totalSavings }: { done: DoneView[]; totalSavings: num
           <span className="font-medium">O que você já mudou</span>
           <span className="text-xs text-muted-foreground">({done.length})</span>
         </span>
-        {done.some((d) => d.savings !== null) ? (
-          <span className="num whitespace-nowrap text-sm text-positive">economizando {formatMoney(totalSavings)}/mês</span>
-        ) : (
-          <span className="text-sm text-muted-foreground">economia aparece depois do próximo extrato</span>
-        )}
+        <SavingsText done={done} totalSavings={totalSavings} />
       </button>
       {open && (
         <ul id="o-que-mudou" className="divide-y border-t">
           {done.map((d) => (
-            <li key={`${d.action}|${d.target_type}|${d.target_key}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-              <RecBadge action={d.action} />
-              <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{d.label}</span>
-              <span className={cn('text-muted-foreground', d.state === 'voltou' && 'text-destructive')}>{doneText(d)}</span>
-            </li>
+            <DoneItem key={doneKey(d)} d={d} className="px-3 py-2" />
           ))}
         </ul>
       )}
