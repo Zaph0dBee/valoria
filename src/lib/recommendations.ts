@@ -62,15 +62,18 @@ function diminuir(rows: Row[], cat: RecCategory, month: string, feitoKeys: Set<s
   const match = targetFilter('categoria', cat.id, feitoKeys);
   const inMonth = rows.filter((r) => r.month === month && match(r));
   const spend = sumCents(inMonth);
-  // Gasto de alvos com recomendação própria não justifica Diminuir sozinho (decisão 5).
-  const withoutTargets = spend - sumCents(inMonth.filter((r) => r.key !== null));
-  const base = averageBefore(rows, match, month);
-  const avg = base && base.months >= DIMINUIR_MIN_DATA_MONTHS ? base.avg : null;
+  // Os dois gatilhos julgam só o gasto fora de alvos de regra (eles têm recomendação própria, decisão 5);
+  // o texto mostra a categoria inteira.
+  const outside = (r: Row) => match(r) && r.key === null;
+  const outsideSpend = sumCents(inMonth.filter((r) => r.key === null));
+  const outsideBase = averageBefore(rows, outside, month);
+  const hasBase = outsideBase !== null && outsideBase.months >= DIMINUIR_MIN_DATA_MONTHS && outsideBase.avg > 0;
+  const avg = averageBefore(rows, match, month)?.avg ?? 0;
   const planned = cents(cat.planned);
   let text: string | null = null;
-  if (avg !== null && withoutTargets >= avg * DIMINUIR_FACTOR && withoutTargets - avg >= DIMINUIR_MIN_DIFF) {
+  if (hasBase && outsideSpend >= outsideBase.avg * DIMINUIR_FACTOR && outsideSpend - outsideBase.avg >= DIMINUIR_MIN_DIFF) {
     text = `Você gastou ${formatMoney(reais(spend - avg))} a mais que o seu normal (${formatMoney(reais(avg))}/mês)`;
-  } else if (planned > 0 && withoutTargets > planned) {
+  } else if (planned > 0 && outsideSpend > planned) {
     text = `Você gastou ${formatMoney(reais(spend - planned))} acima do planejado (${formatMoney(reais(planned))})`;
   }
   return text === null ? null : { text, rows: inMonth, spend };
@@ -104,6 +107,7 @@ export function analyzeSpending(input: { txs: RecTx[]; categories: RecCategory[]
     } else {
       spend = sumCents(inRef.filter(targetFilter('categoria', d.target_key, feitoKeys)));
       // Alvo da categoria marcado "feito" depois: a base gravada ainda o inclui; tira para não contar em dobro.
+      // Aproximação: a base do alvo cobre todas as categorias, então só pode subestimar a economia.
       if (baseline !== null) {
         const later = feito.filter((e) => e.target_type === 'estabelecimento' && e.category_id === d.target_key && e.decided_at > d.decided_at);
         baseline = Math.max(0, baseline - later.reduce((s, e) => s + cents(e.baseline_monthly ?? 0), 0));
@@ -133,7 +137,8 @@ export function analyzeSpending(input: { txs: RecTx[]; categories: RecCategory[]
   for (const r of rows) {
     if (r.month !== month || r.key === null) continue;
     const g = `${r.key}|${r.category_id ?? ''}`;
-    groups.set(g, [...(groups.get(g) ?? []), r]);
+    const list = groups.get(g);
+    if (list) list.push(r); else groups.set(g, [r]);
   }
   for (const g of groups.values()) {
     const { rule, targetKey, label } = g[0].match!;

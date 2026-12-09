@@ -102,6 +102,20 @@ describe('diminuir', () => {
     const recs = run([...history(500, 'MERCADO', 'alim'), tx('2026-12-01', 500, 'MERCADO', 'alim'), tx('2026-12-02', 400, 'IFOOD *REST', 'alim')]).recommendations;
     expect(recs.map((r) => r.action)).toEqual(['substituir']);
   });
+
+  it('compara na mesma base: mercado sobe com iFood estável → diminuir e substituir', () => {
+    const txs = [
+      ...history(300, 'MERCADO', 'alim'), ...history(400, 'IFOOD *REST', 'alim'),
+      tx('2026-12-01', 700, 'MERCADO', 'alim'), tx('2026-12-02', 400, 'IFOOD *REST', 'alim'),
+    ];
+    const recs = run(txs).recommendations;
+    expect(recs.map((r) => [r.action, r.target_key]).sort()).toEqual([['diminuir', 'alim'], ['substituir', 'delivery:ifood']]);
+  });
+
+  it('sem gasto antes na categoria (média 0) não recomenda', () => {
+    const txs = [...history(100, 'CINEMA', 'lazer').slice(1), tx('2026-12-10', 80, 'MERCADO', 'alim')];
+    expect(run(txs).recommendations).toEqual([]);
+  });
 });
 
 describe('feito e economia', () => {
