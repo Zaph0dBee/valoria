@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { useToast } from '@/components/ui/toaster';
 import { decideRecommendation } from '@/actions/spending-actions';
 import { formatMoney, formatMonthName, lancamentos } from '@/lib/format';
-import { groupTransactions, NO_CATEGORY, TRANSFERS } from '@/lib/group-transactions';
+import { groupTransactions, recommendationsForGroup, TRANSFERS } from '@/lib/group-transactions';
 import { shiftMonth } from '@/lib/report-period';
 import type { Analysis, DoneView, RecAction, Recommendation } from '@/lib/recommendations';
 import { cn } from '@/lib/utils';
@@ -75,9 +75,7 @@ export function GroupedView<T extends GroupTx>({
         <div className="border rounded-lg divide-y">
           {groups.map((g) => {
             const isOpen = open.has(g.key);
-            const diminuir = recs.find((r) => r.action === 'diminuir' && r.category_id === g.key);
-            const targets = recs.filter((r) => r.target_type === 'estabelecimento' && (r.category_id ?? NO_CATEGORY) === g.key);
-            const inTargets = new Set(targets.flatMap((r) => r.txIds));
+            const { diminuir, targets, inTargets } = recommendationsForGroup(recs, g.key);
             const panelId = `grupo-${g.key}`;
             return (
               <div key={g.key}>
@@ -103,14 +101,14 @@ export function GroupedView<T extends GroupTx>({
                     <span
                       className={cn(
                         'num whitespace-nowrap font-medium',
-                        g.kind === 'receita' ? 'text-positive' : g.kind === 'reserva' ? 'text-primary' : 'text-destructive',
+                        g.kind === 'reserva' ? 'text-primary' : g.total >= 0 ? 'text-positive' : 'text-destructive',
                       )}
                     >
-                      {g.kind === 'receita' ? '+' : '−'}
-                      {formatMoney(g.total)}
+                      {g.total >= 0 ? '+' : '−'}
+                      {formatMoney(Math.abs(g.total))}
                     </span>
                   )}
-                  {diminuir && profileId && <RecLine rec={diminuir} profileId={profileId} className="basis-full" />}
+                  {diminuir && profileId && <RecLine rec={diminuir} profileId={profileId} groupName={g.name} className="basis-full" />}
                 </div>
                 {isOpen && (
                   <div id={panelId} className="border-t">
@@ -126,7 +124,7 @@ export function GroupedView<T extends GroupTx>({
                                     <span className="whitespace-nowrap text-xs text-muted-foreground">{lancamentos(rec.count)}</span>
                                     <span className="num whitespace-nowrap font-medium text-destructive">−{formatMoney(rec.total)}</span>
                                   </div>
-                                  <RecLine rec={rec} profileId={profileId} className="mt-2" />
+                                  <RecLine rec={rec} profileId={profileId} groupName={g.name} className="mt-2" />
                                 </TableCell>
                               </TableRow>
                               {g.txs.filter((tx) => rec.txIds.includes(tx.id)).map(renderRow)}
@@ -155,7 +153,7 @@ function RecBadge({ action }: { action: RecAction }) {
 }
 
 /** Selo + texto + Feito/Mantenho. Quebram linha no celular. */
-function RecLine({ rec, profileId, className }: { rec: Recommendation; profileId: string; className?: string }) {
+function RecLine({ rec, profileId, groupName, className }: { rec: Recommendation; profileId: string; groupName: string; className?: string }) {
   const router = useRouter();
   const { toast } = useToast();
   const [pending, setPending] = React.useState<'feito' | 'mantenho' | null>(null);
@@ -186,7 +184,9 @@ function RecLine({ rec, profileId, className }: { rec: Recommendation; profileId
     }
   }
 
-  const what = `${ACTION_LABELS[rec.action]} ${rec.label}`;
+  // Mesmo alvo em duas categorias: o nome do grupo distingue os botões.
+  const where = rec.target_type === 'estabelecimento' ? ` em ${groupName}` : '';
+  const what = `${ACTION_LABELS[rec.action]} ${rec.label}${where}`;
   return (
     <div className={cn('flex flex-wrap items-center gap-2 text-sm', className)}>
       <RecBadge action={rec.action} />
@@ -197,7 +197,7 @@ function RecLine({ rec, profileId, className }: { rec: Recommendation; profileId
       )}
       <span className="min-w-0 flex-1 basis-48 text-muted-foreground [overflow-wrap:anywhere]">{rec.text}</span>
       <div className="flex gap-2">
-        <Button size="sm" onClick={() => decide('feito')} disabled={pending !== null} aria-label={`Feito: ${what}`}>
+        <Button size="sm" onClick={() => decide('feito')} disabled={pending !== null} aria-label={pending === 'feito' ? `Salvando: feito, ${what}` : `Feito: ${what}`}>
           {pending === 'feito' ? 'Salvando…' : 'Feito'}
         </Button>
         <Button
@@ -205,7 +205,7 @@ function RecLine({ rec, profileId, className }: { rec: Recommendation; profileId
           variant="outline"
           onClick={() => decide('mantenho')}
           disabled={pending !== null}
-          aria-label={`Mantenho: não ${ACTION_LABELS[rec.action].toLowerCase()} ${rec.label}`}
+          aria-label={`${pending === 'mantenho' ? 'Salvando: mantenho' : 'Mantenho'}: não ${ACTION_LABELS[rec.action].toLowerCase()} ${rec.label}${where}`}
         >
           {pending === 'mantenho' ? 'Salvando…' : 'Mantenho'}
         </Button>
@@ -243,7 +243,11 @@ function DoneBlock({ done, totalSavings }: { done: DoneView[]; totalSavings: num
           <span className="font-medium">O que você já mudou</span>
           <span className="text-xs text-muted-foreground">({done.length})</span>
         </span>
-        <span className="num whitespace-nowrap text-sm text-positive">economizando {formatMoney(totalSavings)}/mês</span>
+        {done.some((d) => d.savings !== null) ? (
+          <span className="num whitespace-nowrap text-sm text-positive">economizando {formatMoney(totalSavings)}/mês</span>
+        ) : (
+          <span className="text-sm text-muted-foreground">economia aparece depois do próximo extrato</span>
+        )}
       </button>
       {open && (
         <ul id="o-que-mudou" className="divide-y border-t">

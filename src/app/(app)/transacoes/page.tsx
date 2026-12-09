@@ -13,6 +13,7 @@ import { isMonth, lastDayOfMonth, shiftMonth } from '@/lib/report-period';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { loadRecommendations } from '@/lib/recommendations-data';
+import type { Analysis } from '@/lib/recommendations';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -129,16 +130,12 @@ export default async function TransacoesPage({
   if (profileId) uncategorizedQuery = uncategorizedQuery.eq('profile_id', profileId);
   if (search) uncategorizedQuery = uncategorizedQuery.regexIMatch('description', search);
 
-  const [txRes, catRes, subRes, reserveRes, uncategorizedRes, analysis] = await Promise.all([
+  const [txRes, catRes, subRes, reserveRes, uncategorizedRes] = await Promise.all([
     txQuery,
     supabase.from('categories').select('id, profile_id, name, kind, color').eq('archived', false).order('sort_order'),
     supabase.from('subcategories').select('id, category_id, name').eq('archived', false).order('sort_order'),
     supabase.from('reserves').select('id, name').eq('archived', false).order('created_at'),
     uncategorizedQuery,
-    // Recomendações só com um perfil escolhido (no Consolidado o agrupamento vem sem elas).
-    wantsGrouped && profileId
-      ? supabase.auth.getUser().then(({ data }) => (data.user ? loadRecommendations(supabase, data.user.id, profileId, month) : null))
-      : null,
   ]);
   // Erro do banco não pode virar lista vazia: vai para a tela de erro.
   const failed = [txRes, catRes, subRes, reserveRes, uncategorizedRes].find((res) => res.error)?.error;
@@ -148,6 +145,12 @@ export default async function TransacoesPage({
   const hasMore = (txRes.data?.length ?? 0) > PAGE_SIZE;
   // Mês grande demais para agrupar inteiro: cai para a lista paginada, com aviso.
   const grouped = wantsGrouped && !hasMore;
+  // Recomendações só agrupado e com um perfil escolhido (no Consolidado o agrupamento vem sem elas).
+  let analysis: Analysis | null = null;
+  if (grouped && profileId) {
+    const { data } = await supabase.auth.getUser();
+    if (data.user) analysis = await loadRecommendations(supabase, data.user.id, profileId, month);
+  }
   const uncategorizedCount = uncategorizedRes.count ?? 0;
   // Página que ficou vazia (ex.: tudo nela foi categorizado) ou que não existe: volta para a primeira.
   if (page > 1 && transactions.length === 0) redirect(listHref(state));
