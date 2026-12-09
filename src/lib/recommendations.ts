@@ -24,6 +24,9 @@ const DIMINUIR_MIN_DATA_MONTHS = 2;
 const cents = (n: number) => Math.round(n * 100);
 const reais = (c: number) => c / 100;
 const monthOf = (date: string) => date.slice(0, 7);
+// decided_at é timestamp UTC; o mês da decisão é o de São Paulo (01/12 01:30Z ainda é novembro lá).
+const SP_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
+const decidedMonth = (ts: string) => SP_DATE.format(new Date(ts)).slice(0, 7);
 
 type Row = RecTx & { month: string; match: RuleMatch | null; key: string | null; essential: boolean };
 
@@ -91,7 +94,7 @@ export function analyzeSpending(input: { txs: RecTx[]; categories: RecCategory[]
 
   const done: DoneView[] = feito.map((d) => {
     let refMonth: string | null = null;
-    for (let m = lastClosed; m > monthOf(d.decided_at); m = shiftMonth(m, -1)) {
+    for (let m = lastClosed; m > decidedMonth(d.decided_at); m = shiftMonth(m, -1)) {
       if (dataMonths.has(m)) { refMonth = m; break; }
     }
     if (refMonth === null) return { ...d, savings: null, state: 'previsto', refMonth: null };

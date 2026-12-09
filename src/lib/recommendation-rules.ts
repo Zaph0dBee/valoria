@@ -44,6 +44,18 @@ const words = (s: string) => normalizeText(s).replace(/[^\p{L}\p{N}]+/gu, ' ').t
 
 export type RuleMatch = { rule: RecRule; pattern: string; targetKey: string; label: string };
 
+const titleCase = (pattern: string) => pattern.replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+
+/** Regra e nome mostrado de um target_key ("app-transporte:uber"); null se não é de nenhuma regra. */
+export function ruleForTargetKey(targetKey: string): { rule: RecRule; label: string } | null {
+  for (const rule of RECOMMENDATION_RULES) {
+    for (const pattern of rule.patterns) {
+      if (targetKey === `${rule.id}:${pattern}`) return { rule, label: titleCase(pattern) };
+    }
+  }
+  return null;
+}
+
 export function matchRecommendationRule(description: string): RuleMatch | null {
   const text = ` ${words(description)} `;
   let best: { rule: RecRule; pattern: string; n: number } | null = null;
@@ -54,8 +66,7 @@ export function matchRecommendationRule(description: string): RuleMatch | null {
     }
   }
   if (!best) return null;
-  const label = best.pattern.replace(/(^|\s)\S/g, (c) => c.toUpperCase());
-  return { rule: best.rule, pattern: best.pattern, targetKey: `${best.rule.id}:${best.pattern}`, label };
+  return { rule: best.rule, pattern: best.pattern, targetKey: `${best.rule.id}:${best.pattern}`, label: titleCase(best.pattern) };
 }
 
 // Nomes reais do modelo (migration 20261130120000) + IPTU/Pensão, que o usuário pode criar.

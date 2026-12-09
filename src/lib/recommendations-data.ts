@@ -50,6 +50,8 @@ export async function loadRecommendations(supabase: Supabase, userId: string, pr
   const current = today.slice(0, 7);
   // Base do Diminuir (3 meses antes do visto) e economia (meses depois das decisões, até hoje).
   // shortcut: mês visto antigo carrega tudo dele até hoje; se pesar, buscar a base e o recente em duas faixas.
+  // shortcut: a economia volta mês a mês até a decisão; decisão mais antiga que `from` vê os meses antes de `from`
+  // como sem dados (fica "previsto" em vez de usar um mês velho). Se incomodar, começar `from` no menor decided_at.
   const from = `${shiftMonth(month < current ? month : current, -4)}-01`;
   const to = lastDay(month > current ? month : current);
 

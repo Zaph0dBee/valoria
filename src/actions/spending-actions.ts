@@ -7,6 +7,7 @@ import { todayISO } from '@/lib/format';
 import { shiftMonth } from '@/lib/report-period';
 import { baselineFor, type RecAction, type TargetType } from '@/lib/recommendations';
 import { loadExpenses, loadSubcategories } from '@/lib/recommendations-data';
+import { ruleForTargetKey } from '@/lib/recommendation-rules';
 
 const DecisionSchema = z.object({
   profile_id: z.string().uuid(),
@@ -15,10 +16,8 @@ const DecisionSchema = z.object({
   target_key: z.string().trim().min(1).max(200),
   rule_id: z.string().trim().min(1).max(100),
   category_id: z.string().uuid().nullable(),
-  label: z.string().trim().min(1).max(200),
   status: z.enum(['feito', 'mantenho']),
-}).refine((d) => (d.target_type === 'categoria') === (d.action === 'diminuir')
-  && (d.target_type === 'estabelecimento' || d.target_key === d.category_id));
+});
 
 export async function decideRecommendation(input: {
   profile_id: string;
@@ -33,6 +32,16 @@ export async function decideRecommendation(input: {
   const parsed = DecisionSchema.safeParse(input);
   if (!parsed.success) return { error: 'Recomendação inválida' };
   const d = parsed.data;
+
+  // Alvo e regra conferidos aqui; o nome mostrado também sai do servidor (o label do cliente é ignorado).
+  let label: string | null = null;
+  if (d.target_type === 'estabelecimento') {
+    const match = ruleForTargetKey(d.target_key);
+    if (!match || match.rule.id !== d.rule_id || match.rule.action !== d.action) return { error: 'Recomendação inválida' };
+    label = match.label;
+  } else if (d.action !== 'diminuir' || d.rule_id !== 'diminuir' || d.target_key !== d.category_id) {
+    return { error: 'Recomendação inválida' };
+  }
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -51,14 +60,19 @@ export async function decideRecommendation(input: {
   if (d.category_id) {
     const { data: category, error: catError } = await supabase
       .from('categories')
-      .select('id')
+      .select('id, name, kind, archived')
       .eq('id', d.category_id)
       .eq('user_id', user.id)
       .eq('profile_id', d.profile_id)
       .maybeSingle();
     if (catError) return { error: catError.message };
     if (!category) return { error: 'Categoria inválida para este perfil' };
+    if (d.target_type === 'categoria') {
+      if (category.archived || category.kind !== 'despesa') return { error: 'Categoria inválida para este perfil' };
+      label = category.name;
+    }
   }
+  if (label === null) return { error: 'Recomendação inválida' };
 
   // Média de antes calculada aqui, com os lançamentos do banco (nunca vem do cliente).
   let baseline: number | null = null;
@@ -103,7 +117,7 @@ export async function decideRecommendation(input: {
       target_key: d.target_key,
       rule_id: d.rule_id,
       category_id: d.category_id,
-      label: d.label,
+      label,
       status: d.status,
       baseline_monthly: baseline,
       decided_at: new Date().toISOString(),

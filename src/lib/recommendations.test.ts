@@ -163,6 +163,11 @@ describe('feito e economia', () => {
     expect(a.done[0]).toMatchObject({ savings: null, state: 'previsto', refMonth: null });
   });
 
+  it('decided_at 01/12 01:30Z é novembro em São Paulo: dezembro já conta', () => {
+    const a = run([tx('2026-12-03', 80, 'MERCADO', 'alim')], { decisions: [decision({ decided_at: '2026-12-01T01:30:00Z' })] });
+    expect(a.done[0]).toMatchObject({ state: 'economizando', refMonth: '2026-12' });
+  });
+
   it('último mês fechado sem despesas → aguardando, economia do mês anterior com dados', () => {
     const a = run([tx('2026-11-03', 80, 'MERCADO', 'alim')], { decisions: [decision({ decided_at: '2026-10-20T12:00:00Z' })] });
     expect(a.done[0]).toMatchObject({ savings: 55.9, state: 'aguardando', refMonth: '2026-11' });

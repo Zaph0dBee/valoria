@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { isEssentialSubcategory, matchRecommendationRule } from './recommendation-rules';
+import { isEssentialSubcategory, matchRecommendationRule, ruleForTargetKey } from './recommendation-rules';
+
+describe('ruleForTargetKey', () => {
+  it('acha a regra e o nome pelo target_key', () => {
+    expect(ruleForTargetKey('app-transporte:uber')).toMatchObject({ rule: { id: 'app-transporte', action: 'substituir' }, label: 'Uber' });
+    expect(ruleForTargetKey('clubes:uber one')?.label).toBe('Uber One');
+    expect(ruleForTargetKey('streaming:uber')).toBeNull();
+    expect(ruleForTargetKey('app-transporte:Uber')).toBeNull();
+  });
+});
 
 describe('matchRecommendationRule', () => {
   it('uber vira app-transporte/substituir', () => {
