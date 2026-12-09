@@ -79,6 +79,19 @@ e empresas (PJ) separadas e consolidadas, com relatórios.
   acento (?q=), "Sem categoria (N)", categoria em massa; OFX com milhar; headers de segurança;
   `error.tsx`. **Não usar `loading.tsx` em (app)**: duplicava a tela no HTML (e2e pegou).
 
+- **Recomendações Substituir / Diminuir / Cortar (2026-12-09)** — spec
+  `docs/superpowers/specs/2026-12-09-recomendacoes-design.md`. /transacoes abre **agrupado por
+  categoria** (setinha abre; `?vista=lista`, `?q=`, `?sem_categoria=1`, `?p>1` ou >500 no mês = lista).
+  Regras fixas em `src/lib/recommendation-rules.ts` (Uber/99 → ônibus; iFood → cozinhar; streaming,
+  clubes, tarifas, juros → cortar); Diminuir = gasto do dia a dia ≥ 1,3× a média de 3 meses fechados
+  com dados e ≥ R$ 50 (ou acima do planejado), sem essenciais nem contas fixas. "Feito" guarda a média
+  de antes (calculada no servidor) e mostra a economia por mês; "Mantenho" esconde para sempre.
+  Tabela `spending_actions` (migration `20261209120000_spending_actions.sql`, aplicada na VPS; teste
+  `supabase/tests/spending_actions.test.sql`). Cartão no Painel (só com perfil escolhido). Análise em
+  `src/lib/recommendations.ts`; carregador `loadRecommendationsSafe` (falha vira "sem cartão", não
+  derruba a tela); UI compartilhada em `src/components/recommendations/rec-ui.tsx`. e2e
+  `e2e/recomendacoes.spec.ts` cria e apaga a própria empresa de teste.
+
 ## Pendências
 
 - Testar um **cadastro novo** em produção (categorias criadas pelo banco) — pedir ao
@@ -90,4 +103,9 @@ e empresas (PJ) separadas e consolidadas, com relatórios.
 - Orçamentos (`budgets`) existem no banco sem interface; os recorrentes viraram as contas fixas (/contas).
 - Próximo (fase 2 da avaliação): painel "pode gastar R$ X", planejado × realizado, lembrete por e-mail,
   categoria padrão "Pagamento de fatura" (fora do resultado) no modelo, correções de banco.
+- Recomendações, adiado: total economizado no Consolidado (precisa da análise por perfil);
+  "Selecionar todos" no modo agrupado; regras com falso positivo possível ('99' em descrições,
+  'mora' sobrenome, 'iof' em compra internacional) — o "Mantenho" dispensa.
+- WhatsApp (Evolution já conectada): notificação ficou em conversa, sem decisão do que a pessoa faz
+  ao receber.
 - Futuro: Open Finance (ex.: Pluggy); migrar app + banco para a VPS.
