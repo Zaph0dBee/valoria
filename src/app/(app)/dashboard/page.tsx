@@ -7,10 +7,12 @@ import { CategoryBreakdown } from '@/components/dashboard/category-breakdown';
 import { RecentTransactions } from '@/components/dashboard/recent-transactions';
 import { NCEDistribution } from '@/components/dashboard/nce-distribution';
 import { CompanyPanel } from '@/components/dashboard/company-panel';
+import { RecommendationsCard } from '@/components/dashboard/recommendations-card';
 import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
 import { getProfileContext } from '@/lib/profile-context';
 import { profileLabel } from '@/lib/profile-selection';
+import { loadRecommendations } from '@/lib/recommendations-data';
 
 type FinancialSummary = {
   month: string;
@@ -97,7 +99,8 @@ export default async function DashboardPage({
     recentQuery = recentQuery.or(`profile_id.eq.${profileId},counterpart_profile_id.eq.${profileId}`);
   }
 
-  const [summaryRes, breakdownRes, recentRes, prevRes, nceRes, openingRes, taxRes] = await Promise.all([
+  const ym = start.slice(0, 7);
+  const [summaryRes, breakdownRes, recentRes, prevRes, nceRes, openingRes, taxRes, analysis] = await Promise.all([
     supabase.rpc('get_monthly_financial_summary', { target_year: year, target_month: month, target_profile: profileId }).throwOnError(),
     breakdownQuery.throwOnError(),
     recentQuery.throwOnError(),
@@ -118,6 +121,7 @@ export default async function DashboardPage({
     showCompany
       ? supabase.from('categories').select('id').eq('profile_id', profileId!).eq('is_tax', true).throwOnError()
       : Promise.resolve({ data: [] as { id: string }[] }),
+    profileId ? loadRecommendations(supabase, user.id, profileId, ym) : Promise.resolve(null),
   ]);
 
   const summary = (summaryRes.data?.[0] ?? { ...EMPTY_SUMMARY, month: start }) as FinancialSummary;
@@ -169,6 +173,8 @@ export default async function DashboardPage({
         openingIsManual={Boolean(openingRes.data)}
         profileId={profileId}
       />
+
+      {profileId && analysis && <RecommendationsCard analysis={analysis} profileId={profileId} month={ym} />}
 
       {showNce && <NCEDistribution items={nceRes.data ?? []} totalIncome={totalIncome} />}
       {showCompany && (
